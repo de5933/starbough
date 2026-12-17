@@ -18,12 +18,18 @@ public static class GlbWriter
         ["Hub"] = new(0.45f, 0.55f, 0.65f, 1),
         ["Spoke"] = new(0.55f, 0.50f, 0.42f, 1),
         ["Ladder"] = new(0.95f, 0.75f, 0.15f, 1),
+        ["Hull"] = new(0.70f, 0.72f, 0.74f, 1),
+        ["ShipDeck"] = new(0.32f, 0.36f, 0.40f, 1),
+        ["Glass"] = new(0.55f, 0.75f, 0.95f, 0.2f),
+        ["Engine"] = new(0.25f, 0.22f, 0.20f, 1),
+        ["Cargo"] = new(0.20f, 0.45f, 0.35f, 1),
+        ["Bounds"] = new(1, 0, 1, 0.1f), // never drawn: the client hides -bounds nodes
     };
 
-    public static void Write(RingModel model, string path)
+    public static void Write(BoxModel model, string sceneName, string path)
     {
         var meshes = new Dictionary<string, MeshBuilder<VertexPositionNormal>>();
-        var scene = new SceneBuilder("Ring");
+        var scene = new SceneBuilder(sceneName);
 
         foreach (var box in model.Boxes)
         {

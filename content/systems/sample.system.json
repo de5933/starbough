@@ -1,5 +1,5 @@
 {
-  "$comment": "Sample system for M1. Schema: Starbough.Simulation/Content/SystemDefinition.cs. Units: metres, seconds, kilograms. Vectors are [x, y, z] in the parent frame's axes; orientations are [x, y, z, w].",
+  "$comment": "Sample system for M2. Schema: Starbough.Simulation/Content/SystemDefinition.cs. Units: metres, seconds, kilograms. Vectors are [x, y, z] in the parent frame's axes; orientations are [x, y, z, w].",
   "name": "Sample System",
   "frames": [
     {
@@ -7,10 +7,12 @@
       "kind": "inertial"
     },
     {
+      "$comment": "Non-rotating station frame. Walkable with no model: open space, where anything that leaves the ring or the ship floats.",
       "id": "station",
       "parent": "system",
       "kind": "fixed",
-      "position": [0, 0, 0]
+      "position": [0, 0, 0],
+      "walkable": true
     },
     {
       "$comment": "100 m deck radius; ω = √(g / r) gives 1 g at the deck (about 3 rpm).",
@@ -20,6 +22,27 @@
       "angularVelocity": [0, 0, 0.31321],
       "model": "models/ring.glb",
       "walkable": true
+    },
+    {
+      "$comment": "Docked on the spin axis, aft port against the hub's north port (ship +Y = station +Z). Flight plan, 220 s round trip: 120 s docked; burn out at 0.5 g; flip; burn back through zero; flip; burn to a stop at the dock. Farthest point ≈ 2.9 km.",
+      "id": "ship",
+      "parent": "station",
+      "kind": "ship",
+      "position": [0, 0, 12.6],
+      "orientation": [0.7071067811865476, 0, 0, 0.7071067811865476],
+      "model": "models/ship.glb",
+      "walkable": true,
+      "motion": {
+        "repeat": true,
+        "segments": [
+          { "duration": 120 },
+          { "duration": 20, "acceleration": [0, 0, 4.9] },
+          { "duration": 10, "turn": [3.141592653589793, 0, 0] },
+          { "duration": 40, "acceleration": [0, 0, -4.9] },
+          { "duration": 10, "turn": [-3.141592653589793, 0, 0] },
+          { "duration": 20, "acceleration": [0, 0, 4.9] }
+        ]
+      }
     }
   ],
   "spawn": { "frame": "ring", "marker": "Spawn" }

@@ -1,4 +1,5 @@
 using Starbough.Simulation.Content;
+using Starbough.Simulation.Frames;
 using Starbough.Simulation.Gravity;
 
 namespace Starbough.Simulation.Tests.Content;
@@ -26,6 +27,42 @@ public class SystemDefinitionTests
         var source = Assert.IsType<PointMass>(Assert.Single(system.Frames.Root.GravitySources));
         Assert.Equal(1e9, source.InfluenceRadius);
         Assert.True(system.Entries["ring"].Walkable);
+    }
+
+    [Fact]
+    public void Parses_a_repeating_flight_plan_with_turns()
+    {
+        var system = SystemDefinition.Parse("""
+            {
+              "name": "Test",
+              "frames": [
+                { "id": "system" },
+                { "id": "ship", "parent": "system", "position": [0, 0, 10], "motion": { "repeat": true, "segments": [
+                  { "duration": 5 },
+                  { "duration": 2, "acceleration": [1, 0, 0] },
+                  { "duration": 4, "turn": [3.141592653589793, 0, 0] },
+                  { "duration": 4, "acceleration": [-1, 0, 0] },
+                  { "duration": 4, "turn": [-3.141592653589793, 0, 0] },
+                  { "duration": 2, "acceleration": [1, 0, 0] } ] } }
+              ]
+            }
+            """);
+
+        var plan = Assert.IsType<ProfileMotion>(system.Frames["ship"].Motion);
+        Assert.True(plan.Repeat);
+        Assert.Equal(21, plan.Period, 12);
+        Assert.Equal(8, plan.Segments.Count); // each turn is two segments
+        Assert.Equal(10, plan.Sample(plan.Period).Position.Z, 9);
+    }
+
+    [Fact]
+    public void Rejects_a_flight_plan_that_does_not_close_naming_the_frame()
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse("""
+            { "name": "x", "frames": [ { "id": "s" }, { "id": "ship", "parent": "s",
+              "motion": { "repeat": true, "segments": [ { "duration": 1, "acceleration": [1, 0, 0] } ] } } ] }
+            """));
+        Assert.Contains("ship", ex.Message);
     }
 
     [Fact]

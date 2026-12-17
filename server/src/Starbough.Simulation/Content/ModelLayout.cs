@@ -28,16 +28,26 @@ public readonly record struct Marker(string Name, Vector3d Position, Quaterniond
 /// <summary>
 /// What the simulation needs from a .glb, read by node-name convention (see content/README.md):
 /// <c>-col</c> and <c>-colonly</c> nodes become static colliders, <c>-ladder</c> nodes climbable volumes
-/// (climb along local +Y), and empty nodes become markers. Meshes are read as oriented boxes from their
-/// local bounds and the node's world transform.
+/// (climb along local +Y), <c>-bounds</c> nodes the volume the frame owns (an entity inside it belongs to
+/// the frame), and empty nodes become markers. Meshes are read as oriented boxes from their local bounds
+/// and the node's world transform. A model with no bounds is unbounded: it owns all space nothing else claims.
 /// </summary>
-public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnlyList<OrientedBox> Ladders, IReadOnlyList<Marker> Markers)
+public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnlyList<OrientedBox> Ladders, IReadOnlyList<Marker> Markers, IReadOnlyList<OrientedBox> Bounds)
 {
     public const string ColliderSuffix = "-col";
     public const string CollisionOnlySuffix = "-colonly";
     public const string LadderSuffix = "-ladder";
+    public const string BoundsSuffix = "-bounds";
 
-    public static readonly ModelLayout Empty = new([], [], []);
+    /// <summary>Markers whose names start with this (e.g. <c>Crate.003</c>) place a loose cargo crate.</summary>
+    public const string CrateMarkerPrefix = "Crate";
+
+    public static readonly ModelLayout Empty = new([], [], [], []);
+
+    public bool IsBounded => Bounds.Count > 0;
+
+    /// <summary>Whether <paramref name="point"/> (model coordinates) is inside the volume this model owns. Unbounded models contain everything.</summary>
+    public bool Owns(Vector3d point) => !IsBounded || Bounds.Any(b => b.Contains(point));
 
     public Marker? FindMarker(string name) =>
         Markers.Where(m => m.Name == name).Select(m => (Marker?)m).FirstOrDefault();
@@ -48,6 +58,7 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
     {
         var colliders = new List<OrientedBox>();
         var ladders = new List<OrientedBox>();
+        var bounds = new List<OrientedBox>();
         var markers = new List<Marker>();
 
         foreach (var node in model.DefaultScene.VisualChildren.SelectMany(Flatten))
@@ -68,25 +79,26 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
 
             var isCollider = name.EndsWith(ColliderSuffix, StringComparison.Ordinal) || name.EndsWith(CollisionOnlySuffix, StringComparison.Ordinal);
             var isLadder = name.EndsWith(LadderSuffix, StringComparison.Ordinal);
-            if (!isCollider && !isLadder)
+            var isBounds = name.EndsWith(BoundsSuffix, StringComparison.Ordinal);
+            if (!isCollider && !isLadder && !isBounds)
             {
                 continue;
             }
 
-            var (min, max) = Bounds(node.Mesh);
+            var (min, max) = MeshBounds(node.Mesh);
             var localCentre = (min + max) / 2;
             var centre = Vector3.Transform(localCentre, world);
             var half = (max - min) / 2 * scale;
             var box = new OrientedBox(name, new Vector3d(centre.X, centre.Y, centre.Z), orientation, new Vector3d(half.X, half.Y, half.Z));
-            (isLadder ? ladders : colliders).Add(box);
+            (isLadder ? ladders : isBounds ? bounds : colliders).Add(box);
         }
 
-        return new ModelLayout(colliders, ladders, markers);
+        return new ModelLayout(colliders, ladders, markers, bounds);
     }
 
     private static IEnumerable<Node> Flatten(Node node) => node.VisualChildren.SelectMany(Flatten).Prepend(node);
 
-    private static (Vector3 Min, Vector3 Max) Bounds(Mesh mesh)
+    private static (Vector3 Min, Vector3 Max) MeshBounds(Mesh mesh)
     {
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);

@@ -13,6 +13,7 @@ public class RingModelTests
         Assert.True(Layout.Colliders.Count > 400);
         Assert.Single(Layout.Ladders);
         Assert.NotNull(Layout.FindMarker("Spawn"));
+        Assert.True(Layout.IsBounded);
     }
 
     [Fact]

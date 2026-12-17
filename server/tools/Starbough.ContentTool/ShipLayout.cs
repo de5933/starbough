@@ -1,0 +1,147 @@
+using System.Numerics;
+
+namespace Starbough.ContentTool;
+
+/// <summary>
+/// Ship dimensions in metres. The ship's thrust axis is local +Y (fore); under thrust "down" is aft, so the
+/// decks are stacked along Y with their floors facing +Y. The origin is the turning point for flips.
+/// </summary>
+public sealed record ShipParameters(
+    float HalfWidth,
+    float CargoFloor,
+    float MidFloor,
+    float TopFloor,
+    float Ceiling,
+    float AirlockLength,
+    float AirlockHalfSize)
+{
+    public static readonly ShipParameters Default = new(
+        HalfWidth: 4, CargoFloor: -4, MidFloor: 0, TopFloor: 4, Ceiling: 8,
+        AirlockLength: 2, AirlockHalfSize: RingLayout.PortHalfSize);
+
+    /// <summary>The aft end of the airlock tube: the docking port.</summary>
+    public float PortY => CargoFloor - Shell - AirlockLength;
+
+    internal const float Shell = 0.3f;
+}
+
+/// <summary>
+/// Lays out a small torch ship: a cargo deck, a mid deck and a glazed top deck in a square hull, a ladder
+/// through hatches in the floors, an airlock tube on the axis below the cargo deck (its open end docks
+/// with the ring's hub port), static containers and loose crates in the hold, and a bounds box.
+/// </summary>
+public static class ShipLayout
+{
+    private const float Shell = ShipParameters.Shell;
+
+    // Ladder against the +X wall, climbing +Y through hatches in the mid and top floors.
+    private const float HatchMinX = 2.3f, HatchHalfZ = 0.9f, RungX = 3.8f, LadderLineX = RungX - 0.4f;
+
+    public static BoxModel Build(ShipParameters p)
+    {
+        var boxes = new List<BoxNode>();
+        var markers = new List<MarkerNode>();
+        var w = p.HalfWidth;
+
+        // Floors: the cargo floor (the aft hull) has the airlock opening, the others the ladder hatch.
+        var port = p.AirlockHalfSize;
+        Floor(boxes, "CargoFloor", "ShipDeck", p.CargoFloor, w, -port, port, -port, port);
+        Floor(boxes, "MidFloor", "ShipDeck", p.MidFloor, w, HatchMinX, w, -HatchHalfZ, HatchHalfZ);
+        Floor(boxes, "TopFloor", "ShipDeck", p.TopFloor, w, HatchMinX, w, -HatchHalfZ, HatchHalfZ);
+        boxes.Add(Box("Canopy-col", "Glass", new Vector3(0, p.Ceiling + Shell / 2, 0), new Vector3(2 * (w + Shell), Shell, 2 * (w + Shell))));
+
+        // Hull walls from the aft hull to the canopy.
+        var bottom = p.CargoFloor - Shell;
+        var top = p.Ceiling + Shell;
+        var wallY = (bottom + top) / 2;
+        var wallH = top - bottom;
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(Box($"Hull{(side < 0 ? "W" : "E")}-col", "Hull", new Vector3(side * (w + Shell / 2), wallY, 0), new Vector3(Shell, wallH, 2 * (w + Shell))));
+            boxes.Add(Box($"Hull{(side < 0 ? "S" : "N")}-col", "Hull", new Vector3(0, wallY, side * (w + Shell / 2)), new Vector3(2 * w, wallH, Shell)));
+        }
+
+        // Airlock tube below the cargo floor; its aft end is open (the docking port).
+        var tubeY = (bottom + p.PortY) / 2;
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(Box($"Airlock{(side < 0 ? "W" : "E")}-col", "Hull", new Vector3(side * (port + Shell / 2), tubeY, 0), new Vector3(Shell, p.AirlockLength, 2 * (port + Shell))));
+            boxes.Add(Box($"Airlock{(side < 0 ? "S" : "N")}-col", "Hull", new Vector3(0, tubeY, side * (port + Shell / 2)), new Vector3(2 * port, p.AirlockLength, Shell)));
+        }
+
+        // Engines at the aft corners (visual only).
+        foreach (var (sx, sz) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) })
+        {
+            boxes.Add(Box($"Engine.{(sx < 0 ? "W" : "E")}{(sz < 0 ? "S" : "N")}", "Engine", new Vector3(sx * (w - 1), bottom - 0.9f, sz * (w - 1)), new Vector3(1.6f, 1.8f, 1.6f)));
+        }
+
+        // Ladder from the cargo floor up through both hatches to 1.5 m above the top floor.
+        var ladderBottom = p.CargoFloor;
+        var ladderTop = p.TopFloor + 1.5f;
+        var ladderY = (ladderBottom + ladderTop) / 2;
+        var ladderLen = ladderTop - ladderBottom;
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(Box($"LadderRail{(side < 0 ? "S" : "N")}", "Ladder", new Vector3(RungX, ladderY, side * 0.3f), new Vector3(0.06f, ladderLen, 0.06f)));
+        }
+
+        var rung = 0;
+        for (var y = ladderBottom + 0.3f; y < ladderTop; y += 0.35f)
+        {
+            boxes.Add(Box($"LadderRung.{rung++:000}", "Ladder", new Vector3(RungX, y, 0), new Vector3(0.04f, 0.04f, 0.6f)));
+        }
+
+        // Climbable volume: climb +Y; rungs 0.4 m along local +X from the centre line.
+        boxes.Add(Box("Shaft-ladder", "Ladder", new Vector3(LadderLineX, ladderY, 0), new Vector3(1.6f, ladderLen, 2 * HatchHalfZ)));
+
+        // Hold: two fixed containers against the -X wall, loose crates in the opposite corner.
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(Box($"Container.{(side < 0 ? "S" : "N")}-col", "Cargo", new Vector3(-w + 1.3f, p.CargoFloor + 0.6f, side * 2.6f), new Vector3(2.4f, 1.2f, 2.4f)));
+        }
+
+        var crateY = p.CargoFloor + 0.35f; // 0.6 m crates, a few centimetres clear of the floor
+        var crate = 0;
+        foreach (var x in new[] { 0.6f, 1.4f })
+        {
+            foreach (var z in new[] { -2.6f, -3.4f })
+            {
+                markers.Add(new MarkerNode($"Crate.{crate++:000}", new Vector3(x, crateY, z), Quaternion.Identity));
+            }
+        }
+
+        markers.Add(new MarkerNode($"Crate.{crate++:000}", new Vector3(-2, p.MidFloor + 0.35f, 2), Quaternion.Identity));
+
+        // The docking port, facing aft (local -Z of the marker points along -Y), up along the tube.
+        markers.Add(new MarkerNode("Dock", new Vector3(0, p.PortY, 0), BoxModel.Basis(Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitY)));
+
+        // The ship's frame owns its hull and airlock, reaching a little past the port to overlap the ring's.
+        var boundsBottom = p.PortY - 0.3f;
+        var boundsTop = top + 0.3f;
+        boxes.Add(Box("Hull-bounds", "Bounds", new Vector3(0, (boundsBottom + boundsTop) / 2, 0), new Vector3(2 * (w + 0.6f), boundsTop - boundsBottom, 2 * (w + 0.6f))));
+
+        return new BoxModel(boxes, markers);
+    }
+
+    /// <summary>A floor slab (top surface at <paramref name="y"/>) over ±<paramref name="half"/> in X and Z, with one rectangular opening.</summary>
+    private static void Floor(List<BoxNode> boxes, string name, string material, float y, float half,
+        float holeMinX, float holeMaxX, float holeMinZ, float holeMaxZ)
+    {
+        var cy = y - Shell / 2;
+        void Add(string suffix, float x0, float x1, float z0, float z1)
+        {
+            if (x1 - x0 > 0.01f && z1 - z0 > 0.01f)
+            {
+                boxes.Add(Box($"{name}{suffix}-col", material, new Vector3((x0 + x1) / 2, cy, (z0 + z1) / 2), new Vector3(x1 - x0, Shell, z1 - z0)));
+            }
+        }
+
+        Add("W", -half, holeMinX, -half, half);
+        Add("E", holeMaxX, half, -half, half);
+        Add("S", holeMinX, holeMaxX, -half, holeMinZ);
+        Add("N", holeMinX, holeMaxX, holeMaxZ, half);
+    }
+
+    private static BoxNode Box(string name, string material, Vector3 position, Vector3 size) =>
+        new(name, material, position, Quaternion.Identity, size);
+}

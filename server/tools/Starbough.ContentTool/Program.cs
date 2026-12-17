@@ -1,15 +1,22 @@
-using System.Numerics;
 using Starbough.ContentTool;
 
 // Generates placeholder content until real Blender assets exist.
 //   dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb
-if (args.Length != 2 || args[0] != "ring")
+//   dotnet run --project tools/Starbough.ContentTool -- ship ../content/models/ship.glb
+(string Name, Func<BoxModel> Build)? kind = args is [_, _] ? args[0] switch
 {
-    Console.Error.WriteLine("usage: Starbough.ContentTool ring <output.glb>");
+    "ring" => ("Ring", () => RingLayout.Build(RingParameters.Default)),
+    "ship" => ("Ship", () => ShipLayout.Build(ShipParameters.Default)),
+    _ => null,
+} : null;
+
+if (kind is not { } k)
+{
+    Console.Error.WriteLine("usage: Starbough.ContentTool (ring | ship) <output.glb>");
     return 1;
 }
 
-var layout = RingLayout.Build(RingParameters.Default);
-GlbWriter.Write(layout, args[1]);
-Console.WriteLine($"Wrote {args[1]}: {layout.Boxes.Count} boxes, {layout.Markers.Count} markers");
+var model = k.Build();
+GlbWriter.Write(model, k.Name, args[1]);
+Console.WriteLine($"Wrote {args[1]}: {model.Boxes.Count} boxes, {model.Markers.Count} markers");
 return 0;

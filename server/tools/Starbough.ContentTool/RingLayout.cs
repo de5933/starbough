@@ -21,24 +21,23 @@ public sealed record RingParameters(
         SpokeAngleDegrees: 90, SpokeDepth: 3, SpawnAngleDegrees: 84);
 }
 
-/// <summary>A box node: unit cube scaled to <see cref="Size"/>. Name suffixes follow content/README.md.</summary>
-public sealed record BoxNode(string Name, string Material, Vector3 Position, Quaternion Rotation, Vector3 Size);
-
-/// <summary>An empty node (spawn points and other markers).</summary>
-public sealed record MarkerNode(string Name, Vector3 Position, Quaternion Rotation);
-
-public sealed record RingModel(IReadOnlyList<BoxNode> Boxes, IReadOnlyList<MarkerNode> Markers);
-
 /// <summary>
-/// Lays out a spinning ring: a deck of box segments (floor, side walls, ceiling), a hub drum on the axis,
-/// and one spoke shaft with a ladder between them. Boxes use a local basis per angle:
-/// X tangential (spinward), Y radially inward (local "up" on the deck), Z along the spin axis.
+/// Lays out a spinning ring: a deck of box segments (floor, side walls, ceiling), a hub drum on the axis
+/// with a docking port in its north (+Z) cap, and one spoke shaft with a ladder between them. Boxes use a
+/// local basis per angle: X tangential (spinward), Y radially inward (local "up" on the deck), Z along the
+/// spin axis. A bounds box claims the habitat for the ring's frame.
 /// </summary>
 public static class RingLayout
 {
     private const float Shell = 0.3f;
 
-    public static RingModel Build(RingParameters p)
+    /// <summary>Half the side of the square docking port on the axis, in the north hub cap.</summary>
+    public const float PortHalfSize = 1.2f;
+
+    /// <summary>How far past the hub cap (along +Z) the ring's bounds reach, overlapping a docked ship's.</summary>
+    public const float BoundsReach = 0.2f;
+
+    public static BoxModel Build(RingParameters p)
     {
         var boxes = new List<BoxNode>();
         var markers = new List<MarkerNode>();
@@ -97,12 +96,24 @@ public static class RingLayout
             }
         }
 
+        // Hub caps. The north one has a square docking port on the axis: four boxes round the hole.
         var capSize = 2 * (p.HubRadius + Shell) + 1;
+        var capZ = p.HubLength / 2 + Shell / 2;
+        boxes.Add(new BoxNode("HubCapS-col", "Hub", new Vector3(0, 0, -capZ), Quaternion.Identity, new Vector3(capSize, capSize, Shell)));
+        var strip = capSize / 2 - PortHalfSize;
         foreach (var side in new[] { -1, 1 })
         {
-            boxes.Add(new BoxNode($"HubCap{(side < 0 ? "S" : "N")}-col", "Hub", new Vector3(0, 0, side * (p.HubLength / 2 + Shell / 2)), Quaternion.Identity,
-                new Vector3(capSize, capSize, Shell)));
+            var offset = PortHalfSize + strip / 2;
+            boxes.Add(new BoxNode($"HubCapN{(side < 0 ? "W" : "E")}-col", "Hub", new Vector3(side * offset, 0, capZ), Quaternion.Identity,
+                new Vector3(strip, capSize, Shell)));
+            boxes.Add(new BoxNode($"HubCapN{(side < 0 ? "S" : "N")}-col", "Hub", new Vector3(0, side * offset, capZ), Quaternion.Identity,
+                new Vector3(2 * PortHalfSize, strip, Shell)));
         }
+
+        // The ring's frame owns the habitat: the deck's radius and the hub's length, plus a little past the port.
+        var reach = p.DeckRadius + Shell + 1;
+        var boundsZ = Math.Max(halfW + Shell, p.HubLength / 2 + Shell) + BoundsReach;
+        boxes.Add(new BoxNode("Habitat-bounds", "Bounds", Vector3.Zero, Quaternion.Identity, new Vector3(2 * reach, 2 * reach, 2 * boundsZ)));
 
         // Spoke shaft from the hub surface to the deck ceiling.
         var shaftOuter = ceilingR + Shell;
@@ -145,7 +156,7 @@ public static class RingLayout
         var back = -Tangent(spawnA);
         markers.Add(new MarkerNode("Spawn", Radial(spawnA) * p.DeckRadius, Basis(Vector3.Cross(up, back), up, back)));
 
-        return new RingModel(boxes, markers);
+        return new BoxModel(boxes, markers);
     }
 
     /// <summary>A panel in the local tangential/axial plane with a centred rectangular hole, as four boxes.</summary>
@@ -180,12 +191,5 @@ public static class RingLayout
     private static Vector3 Radial(float a) => new(MathF.Cos(a), MathF.Sin(a), 0);
     private static Vector3 Inward(float a) => -Radial(a);
     private static Vector3 Tangent(float a) => new(-MathF.Sin(a), MathF.Cos(a), 0);
-
-    /// <summary>Rotation whose local X, Y, Z axes map to the given orthonormal right-handed vectors.</summary>
-    private static Quaternion Basis(Vector3 x, Vector3 y, Vector3 z) =>
-        Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(
-            x.X, x.Y, x.Z, 0,
-            y.X, y.Y, y.Z, 0,
-            z.X, z.Y, z.Z, 0,
-            0, 0, 0, 1)));
+    private static Quaternion Basis(Vector3 x, Vector3 y, Vector3 z) => BoxModel.Basis(x, y, z);
 }
