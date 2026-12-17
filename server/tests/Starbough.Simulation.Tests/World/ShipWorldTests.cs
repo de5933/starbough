@@ -110,6 +110,49 @@ public class ShipWorldTests
         Assert.InRange(end.Position.Y, -6.3, 8); // in the airlock or the hold
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Grabbing_the_ships_ladder_in_zero_g_lines_you_up_along_it_either_way(int seed)
+    {
+        var root = ContentPaths.Root();
+        var system = SystemDefinition.Load(Path.Combine(root, "systems", "sample.system.json"));
+        using var world = new GameWorld(system, model => ModelLayout.Load(Path.Combine(root, model)), seed: seed);
+        world.AddPlayer("p", new Vector3d(3.2, 1.5, 0), "ship"); // docked: weightless, beside the ladder
+        var view = Vector3d.UnitX; // facing the rungs
+        var rolled = Vector3d.UnitZ; // camera rolled so up is across the ladder
+        RunUntil(world, 0.3, () => world.SetInput("p", CharacterInput.None with { View = view, ViewUp = rolled }, "ship"));
+        Assert.Equal(CharacterMode.Floating, State(world, "p").Player!.Mode);
+
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = view, ViewUp = rolled }, "ship");
+        world.Step(Dt);
+        Assert.Equal(CharacterMode.Climbing, State(world, "p").Player!.Mode);
+
+        RunUntil(world, 1.0, () => world.SetInput("p", CharacterInput.None with { View = view, ViewUp = rolled }, "ship"));
+        var up = State(world, "p").Player!.Up;
+        Assert.Equal(1, Math.Abs(up.Y), 6); // along the ladder, one way or the other
+
+        var before = State(world, "p").Position;
+        RunUntil(world, 1.5, () => world.SetInput("p", CharacterInput.None with { Forward = 1, View = view, ViewUp = rolled }, "ship"));
+        var moved = State(world, "p").Position - before;
+        Assert.True(Vector3d.Dot(moved, up) > 0.8, $"forward climbs toward your head, moved {moved}");
+    }
+
+    [Fact]
+    public void Grabbing_the_ships_ladder_under_thrust_puts_up_fore()
+    {
+        using var world = CreateWorld(125); // mid-burn: down is aft (−y)
+        world.AddPlayer("p", new Vector3d(3.2, 0.95, 0), "ship"); // standing on the mid deck beside the hatch
+        var view = Vector3d.UnitX;
+        RunUntil(world, 125.5, () => world.SetInput("p", CharacterInput.None with { View = view }, "ship"));
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = view }, "ship");
+        world.Step(Dt);
+        Assert.Equal(CharacterMode.Climbing, State(world, "p").Player!.Mode);
+        TestMath.Close(Vector3d.UnitY, State(world, "p").Player!.Up, 1e-6);
+    }
+
     [Fact]
     public void View_sent_in_another_frames_axes_is_turned_into_the_players_frame()
     {

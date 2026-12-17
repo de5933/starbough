@@ -19,11 +19,14 @@ public sealed class GameWorld : IDisposable
     private readonly Dictionary<string, FrameSpace> _spaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entity> _entities = new(StringComparer.Ordinal);
     private readonly Queue<Crate> _crates = new();
+    private readonly Random _random;
     private int _nextCrate;
 
     /// <param name="startTime">Simulation time to start at (frames on rails are sampled at it).</param>
-    public GameWorld(SystemDefinition system, Func<string, ModelLayout> loadModel, CharacterSettings? settings = null, double startTime = 0)
+    /// <param name="seed">Seed for the world's chance (which way up on a ladder in zero g); null for a random one.</param>
+    public GameWorld(SystemDefinition system, Func<string, ModelLayout> loadModel, CharacterSettings? settings = null, double startTime = 0, int? seed = null)
     {
+        _random = seed is { } s ? new Random(s) : new Random();
         System = system;
         Settings = settings ?? new CharacterSettings();
         Time = startTime;
@@ -284,8 +287,12 @@ public sealed class GameWorld : IDisposable
         var view = input.View == Vector3d.Zero ? SpawnPoint.Forward : input.View.Normalized();
 
         // Up follows the local gravity, turning smoothly. Floating, there is no "down" worth the name:
-        // up is wherever the player has rolled the camera to.
-        if (player.Mode == CharacterMode.Floating && CharacterMotor.CameraUp(view, input.ViewUp) is { } cameraUp)
+        // up is wherever the player has rolled the camera to. On a ladder, up turns to lie along it.
+        if (player.Mode == CharacterMode.Climbing)
+        {
+            player.Up = CharacterMotor.SteerUp(player.Up, player.LadderUp, s.LadderTurnRate * dt);
+        }
+        else if (player.Mode == CharacterMode.Floating && CharacterMotor.CameraUp(view, input.ViewUp) is { } cameraUp)
         {
             player.Up = cameraUp;
         }
@@ -337,6 +344,7 @@ public sealed class GameWorld : IDisposable
         {
             player.Mode = CharacterMode.Climbing;
             player.Ladder = ladder;
+            player.LadderUp = CharacterMotor.LadderUp(ladder!.Value.AxisY, weight, s.LadderGravityThreshold, () => _random.Next(2) == 0);
             input = input with { Interact = false };
         }
 
@@ -359,7 +367,7 @@ public sealed class GameWorld : IDisposable
             var climb = Math.Clamp(input.Forward + input.Up, -1, 1);
             var offset = position - rail.Centre;
             var lateral = offset - rail.AxisY * Vector3d.Dot(offset, rail.AxisY);
-            newVelocity = rail.AxisY * (climb * s.ClimbSpeed) - lateral * 2; // held to the ladder's centreline
+            newVelocity = player.LadderUp * (climb * s.ClimbSpeed) - lateral * 2; // held to the ladder's centreline
         }
         else
         {

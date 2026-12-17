@@ -30,6 +30,9 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
     public bool Grounded { get; internal set; }
     public OrientedBox? Ladder { get; internal set; }
 
+    /// <summary>Up while on <see cref="Ladder"/>: one way along it, chosen on grabbing it. Forward climbs this way.</summary>
+    public Vector3d LadderUp { get; internal set; }
+
     public bool Crouching { get; internal set; }
 
     /// <summary>The crate this player is holding, if any.</summary>

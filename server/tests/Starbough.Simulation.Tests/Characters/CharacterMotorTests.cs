@@ -8,6 +8,26 @@ public class CharacterMotorTests
     private static readonly CharacterSettings Settings = new();
 
     [Fact]
+    public void LadderUp_points_away_from_gravity_along_the_ladder()
+    {
+        var axis = new Vector3d(0, -1, 0);
+        // Gravity toward +y (down the ladder's axis reversed): up is −y, the axis's own way.
+        Assert.Equal(axis, CharacterMotor.LadderUp(axis, new Vector3d(0.3, 2, 0), 0.05, () => throw new InvalidOperationException("no coin needed")));
+        Assert.Equal(-axis, CharacterMotor.LadderUp(axis, new Vector3d(0, -2, 0), 0.05, () => throw new InvalidOperationException("no coin needed")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LadderUp_without_gravity_along_the_ladder_tosses_a_coin(bool heads)
+    {
+        var axis = Vector3d.UnitY;
+        var expected = heads ? axis : -axis;
+        Assert.Equal(expected, CharacterMotor.LadderUp(axis, Vector3d.Zero, 0.05, () => heads));
+        Assert.Equal(expected, CharacterMotor.LadderUp(axis, new Vector3d(5, 0.01, 0), 0.05, () => heads)); // across it
+    }
+
+    [Fact]
     public void SteerUp_turns_by_at_most_the_given_angle()
     {
         var up = CharacterMotor.SteerUp(Vector3d.UnitY, Vector3d.UnitX, 0.1);

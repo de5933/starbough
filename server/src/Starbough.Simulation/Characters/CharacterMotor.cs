@@ -61,6 +61,12 @@ public sealed record CharacterSettings
     public double FloatThreshold { get; init; } = 1.0;
     public double UpTurnRate { get; init; } = 2.5;
 
+    /// <summary>How fast (rad/s) a player turns to line up with a ladder they have grabbed.</summary>
+    public double LadderTurnRate { get; init; } = 4;
+
+    /// <summary>Gravity along a ladder (m/s²) above which it decides which way is up on it; below, it is a coin toss.</summary>
+    public double LadderGravityThreshold { get; init; } = 0.05;
+
     /// <summary>How far away (from the eye) a crate can be picked up, and how far ahead it is held.</summary>
     public double PickUpReach { get; init; } = 3.0;
     public double HoldDistance { get; init; } = 1.0;
@@ -129,6 +135,23 @@ public static class CharacterMotor
     {
         var u = (viewUp - view * Vector3d.Dot(viewUp, view)).Normalized();
         return u == Vector3d.Zero ? null : u;
+    }
+
+    /// <summary>
+    /// Which way is up for a player who grabs a ladder: along its climbing axis, the end away from gravity
+    /// when there is gravity along the ladder (<paramref name="weight"/> is the felt static gravity),
+    /// otherwise whichever end <paramref name="coinToss"/> picks (true: the axis's own direction).
+    /// </summary>
+    public static Vector3d LadderUp(Vector3d axis, Vector3d weight, double threshold, Func<bool> coinToss)
+    {
+        var a = axis.Normalized();
+        var lift = -Vector3d.Dot(weight, a);
+        if (Math.Abs(lift) > threshold)
+        {
+            return lift > 0 ? a : -a;
+        }
+
+        return coinToss() ? a : -a;
     }
 
     /// <summary>
