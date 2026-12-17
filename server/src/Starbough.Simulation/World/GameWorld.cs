@@ -374,10 +374,9 @@ public sealed class GameWorld : IDisposable
             physics.SetGravityMode(player.Body, GravityMode.Full);
             player.Ladder = null;
             player.Mode = !player.Grounded && weight.Length < s.FloatThreshold ? CharacterMode.Floating : CharacterMode.Walking;
-            var rcs = CharacterMotor.Rcs(input, view, up, player.Mode == CharacterMode.Floating, s) * dt;
             if (player.Mode == CharacterMode.Floating)
             {
-                newVelocity = velocity + pushOff + rcs;
+                newVelocity = velocity + pushOff;
             }
             else
             {
@@ -387,9 +386,22 @@ public sealed class GameWorld : IDisposable
                 {
                     newVelocity += up * s.JumpSpeed;
                 }
-
-                newVelocity += rcs;
             }
+
+            // Braking, the thrusters work against whatever motion is left (relative to this frame), at the
+            // player's thrust setting, so stopping takes time; otherwise they push along the held axes.
+            newVelocity += input.Brake
+                ? CharacterMotor.Brake(newVelocity, dt, CharacterMotor.RcsStrength(input, s)) * dt
+                : CharacterMotor.Rcs(input, view, up, player.Mode == CharacterMode.Floating, s) * dt;
+        }
+
+        if (input.Throw && player.Carrying is { } thrown)
+        {
+            var (push, recoil) = CharacterMotor.Throw(view, thrown.Mass, s.Mass, s);
+            Release(thrown, space);
+            thrown.Plumb = null; // the straight-down marker is for drops, not throws
+            physics.SetVelocity(thrown.Body, newVelocity + push);
+            newVelocity += recoil;
         }
 
         physics.SetVelocity(player.Body, newVelocity);

@@ -7,6 +7,8 @@ namespace Starbough.Simulation.Characters;
 /// <see cref="View"/> is the look direction and <see cref="ViewUp"/> the camera's up (it differs from
 /// gravity's up only when the player has rolled while floating), both in the player's frame.
 /// <see cref="Thrust"/> is the RCS strength in m/s², clamped to <see cref="CharacterSettings.MaxThrust"/>.
+/// <see cref="Brake"/> (held) turns the RCS against the player's motion relative to their frame instead.
+/// <see cref="Throw"/> is one-shot: throw what the player is holding along the view.
 /// </summary>
 public readonly record struct CharacterInput(
     double Forward,
@@ -18,9 +20,11 @@ public readonly record struct CharacterInput(
     Vector3d View,
     Vector3d ViewUp = default,
     double Thrust = 0,
-    bool Crouch = false)
+    bool Crouch = false,
+    bool Brake = false,
+    bool Throw = false)
 {
-    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0, false);
+    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0, false, false, false);
 
     /// <summary>Keeps the newest axes and view, but never loses a one-shot action that has not been consumed yet.</summary>
     public CharacterInput MergeNewer(CharacterInput newer) => newer with
@@ -28,9 +32,10 @@ public readonly record struct CharacterInput(
         Jump = Jump || newer.Jump,
         Interact = Interact || newer.Interact,
         Drop = Drop || newer.Drop,
+        Throw = Throw || newer.Throw,
     };
 
-    public CharacterInput WithoutActions() => this with { Jump = false, Interact = false, Drop = false };
+    public CharacterInput WithoutActions() => this with { Jump = false, Interact = false, Drop = false, Throw = false };
 }
 
 public enum CharacterMode
@@ -70,6 +75,12 @@ public sealed record CharacterSettings
     /// <summary>How far away (from the eye) a crate can be picked up, and how far ahead it is held.</summary>
     public double PickUpReach { get; init; } = 3.0;
     public double HoldDistance { get; init; } = 1.0;
+
+    /// <summary>Impulse of a throw (N·s): a 20 kg cargo crate leaves at 3 m/s.</summary>
+    public double ThrowImpulse { get; init; } = 60;
+
+    /// <summary>Top speed a throw gives a light object (m/s), however little it weighs.</summary>
+    public double ThrowSpeed { get; init; } = 10;
 
     /// <summary>Length of the capsule's inner segment.</summary>
     public double SegmentLength => Height - 2 * Radius;
@@ -114,7 +125,7 @@ public static class CharacterMotor
     /// </summary>
     public static Vector3d Rcs(CharacterInput input, Vector3d view, Vector3d up, bool floating, CharacterSettings s)
     {
-        var strength = double.IsFinite(input.Thrust) ? Math.Clamp(input.Thrust, 0, s.MaxThrust) : 0;
+        var strength = RcsStrength(input, s);
         var direction = up * input.Up;
         if (floating)
         {
@@ -128,6 +139,26 @@ public static class CharacterMotor
         }
 
         return direction * strength;
+    }
+
+    /// <summary>The player's RCS strength setting (m/s²), clamped to [0, <see cref="CharacterSettings.MaxThrust"/>].</summary>
+    public static double RcsStrength(CharacterInput input, CharacterSettings s) =>
+        double.IsFinite(input.Thrust) ? Math.Clamp(input.Thrust, 0, s.MaxThrust) : 0;
+
+    /// <summary>
+    /// RCS acceleration that brings <paramref name="velocity"/> to rest: straight against it at up to
+    /// <paramref name="strength"/>, and no more than stops it within this tick of <paramref name="dt"/> seconds,
+    /// so it never overshoots. From speed v it takes v / strength seconds.
+    /// </summary>
+    public static Vector3d Brake(Vector3d velocity, double dt, double strength)
+    {
+        var speed = velocity.Length;
+        if (speed == 0 || dt <= 0)
+        {
+            return Vector3d.Zero;
+        }
+
+        return velocity * (-Math.Min(strength, speed / dt) / speed);
     }
 
     /// <summary>Unit vector of <paramref name="viewUp"/> made perpendicular to <paramref name="view"/>, or null if unusable.</summary>
@@ -203,6 +234,19 @@ public static class CharacterMotor
     {
         var pull = (target - position) * stiffness;
         return carrierVelocity + (pull.Length > maxPull ? pull.Normalized() * maxPull : pull);
+    }
+
+    /// <summary>
+    /// A throw along <paramref name="view"/>: the velocity change of the thrown object and of the thrower.
+    /// The impulse is <see cref="CharacterSettings.ThrowImpulse"/>, less if that would send the object faster
+    /// than <see cref="CharacterSettings.ThrowSpeed"/>; momentum is conserved, so the thrower recoils
+    /// (noticeable only when floating: walking soaks it up).
+    /// </summary>
+    public static (Vector3d Thrown, Vector3d Recoil) Throw(Vector3d view, double objectMass, double throwerMass, CharacterSettings s)
+    {
+        var direction = view.Normalized();
+        var impulse = Math.Min(s.ThrowImpulse, s.ThrowSpeed * objectMass);
+        return (direction * (impulse / objectMass), direction * (-impulse / throwerMass));
     }
 
     /// <summary>Removes the component of <paramref name="v"/> along unit vector <paramref name="up"/>.</summary>

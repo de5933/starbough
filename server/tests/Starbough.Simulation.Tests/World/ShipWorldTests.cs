@@ -166,6 +166,55 @@ public class ShipWorldTests
     }
 
     [Fact]
+    public void Braking_in_zero_g_brings_a_drifting_player_to_rest_over_time()
+    {
+        using var world = CreateWorld(0);
+        world.AddPlayer("p", new Vector3d(-0.5, -2, 0.5), "ship");
+        var view = Vector3d.UnitY;
+        RunUntil(world, 0.5, () => world.SetInput("p", CharacterInput.None with { Forward = 1, Thrust = 2, View = view }, "ship"));
+        var drift = State(world, "p").Velocity.Length;
+        Assert.InRange(drift, 0.9, 1.1);
+
+        // Braking at 1 m/s² from about 1 m/s: still moving halfway through, at rest after about a second.
+        var brake = CharacterInput.None with { Brake = true, Thrust = 1, View = view };
+        RunUntil(world, 1.0, () => world.SetInput("p", brake, "ship"));
+        Assert.InRange(State(world, "p").Velocity.Length, 0.4, 0.6);
+        RunUntil(world, 1.7, () => world.SetInput("p", brake, "ship"));
+        Assert.True(State(world, "p").Velocity.Length < 1e-6, $"should be at rest, got {State(world, "p").Velocity}");
+    }
+
+    [Fact]
+    public void Throwing_a_cargo_crate_in_zero_g_sends_it_off_and_the_thrower_back()
+    {
+        using var world = CreateWorld(0);
+        // The cargo-floor crate nearest the hold's centre; float beside it, 2.6 m off, so the held crate stays
+        // clear of the body (held looking straight down, it would sit in the player's legs).
+        var target = ShipCrates(world).OrderBy(c => (c.Position - new Vector3d(1.9, -3.65, -2.6)).Length).First();
+        world.AddPlayer("p", new Vector3d(target.Position.X, -3.0, target.Position.Z + 2.6), "ship");
+        world.Step(Dt);
+        var p = State(world, "p");
+        var eye = p.Position + p.Player!.Up * new CharacterSettings().EyeOffset;
+        var view = (target.Position - eye).Normalized();
+
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = view }, "ship");
+        world.Step(Dt);
+        RunUntil(world, 1.5, () => world.SetInput("p", CharacterInput.None with { View = view }, "ship"));
+        Assert.Equal("Drop crate", State(world, "p").Player!.Interaction);
+
+        var before = State(world, "p").Velocity;
+        world.SetInput("p", CharacterInput.None with { Throw = true, View = view }, "ship");
+        world.Step(Dt);
+
+        var thrower = State(world, "p");
+        var crate = world.Snapshot().Single(e => e.Id == target.Id);
+        Assert.NotEqual("Drop crate", thrower.Player!.Interaction);
+        Assert.Null(crate.Crate!.Plumb);
+        // 60 N·s: the 20 kg crate leaves at 3 m/s along the view, the 80 kg thrower recoils at 0.75 m/s.
+        Assert.InRange(Vector3d.Dot(crate.Velocity - before, view), 2.9, 3.1);
+        Assert.InRange(Vector3d.Dot(thrower.Velocity - before, view), -0.8, -0.7);
+    }
+
+    [Fact]
     public void Under_thrust_down_is_aft_and_the_crew_walk_the_cargo_deck()
     {
         using var world = CreateWorld(121);

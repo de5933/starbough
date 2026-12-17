@@ -21,6 +21,7 @@
         font: 14px/1.4 ui-monospace, monospace; color: #ffd36a; text-shadow: 0 0 4px #000;
         pointer-events: none; display: none;
       }
+      #velocity { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       #crosshair {
         position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
         border-radius: 50%; background: rgba(255, 255, 255, 0.6); pointer-events: none;
@@ -31,17 +32,22 @@
     <canvas id="view"></canvas>
     <div id="hud" class="panel">connecting…</div>
     <canvas id="axes" title="Axes: X red, Y green, Z blue. Click to switch between the star system's (Z is stellar north) and the local frame's. Yellow: felt acceleration."></canvas>
+    <canvas id="velocity"></canvas>
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="help" class="panel">Click to capture the mouse (Esc releases it)
 WASD   walk (thrust when floating)   mouse  look
 Space  jump                          Q / E  roll
-C      crouch (toggle)
+C      crouch (toggle)               X      RCS brake (hold)
 Shift  RCS up                        Ctrl   RCS down
 + / −  RCS strength                  F      interact (see prompt):
                                             climb ladder, pick up / drop crate
-G      drop a crate (red disc marks straight down)
-Wheel  zoom (all the way in: 1st person)   V   first / third person</div>
+LMB    throw the crate you hold
+G      drop a crate
+Wheel  zoom (all the way in: 1st person)   V   first / third person
+Enter  fullscreen (Chrome/Edge: also stops Ctrl+W closing the tab)
+P      graphical effects on / off
+, / .  time warp slower / faster (1× to 100×, for everyone)</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

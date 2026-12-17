@@ -66,6 +66,42 @@ public class SystemDefinitionTests
     }
 
     [Fact]
+    public void Reads_spherical_bodies_with_and_without_luminosity()
+    {
+        var system = SystemDefinition.Parse("""
+            { "name": "x", "frames": [ { "id": "s" },
+              { "id": "sun", "parent": "s", "body": { "radius": 7e8, "luminosity": 4e26 } },
+              { "id": "moon", "parent": "s", "body": { "radius": 1.7e6 } },
+              { "id": "ship", "parent": "s" } ] }
+            """);
+        Assert.Equal(new BodyEntry(7e8, 4e26), system.Entries["sun"].Body);
+        Assert.Equal(new BodyEntry(1.7e6), system.Entries["moon"].Body);
+        Assert.Null(system.Entries["ship"].Body);
+    }
+
+    [Theory]
+    [InlineData("""{ "radius": 0 }""")]
+    [InlineData("""{ "radius": -1 }""")]
+    [InlineData("""{ "radius": 1, "luminosity": -1 }""")]
+    public void Rejects_bodies_with_bad_sizes_or_luminosity(string body)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""
+            { "name": "x", "frames": [ { "id": "s" }, { "id": "rock", "parent": "s", "body": {{body}} } ] }
+            """));
+        Assert.Contains("rock", ex.Message);
+    }
+
+    [Fact]
+    public void The_sample_system_has_a_sun_at_the_origin_and_the_station_1_AU_out_in_the_orbital_plane()
+    {
+        var system = SystemDefinition.Load(Path.Combine(ContentPaths.Root(), "systems", "sample.system.json"));
+        Assert.True(system.Entries["sun"].Body?.Luminosity > 0);
+        var station = FrameKinematics.Of(system.Frames["station"], 0).Position;
+        Assert.Equal(1.496e11, station.Length, 1e-3);
+        Assert.Equal(0, station.Z);
+    }
+
+    [Fact]
     public void Rejects_missing_parents()
     {
         Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse("""{ "name": "x", "frames": [ { "id": "a", "parent": "nope" } ] }"""));

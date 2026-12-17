@@ -37,6 +37,16 @@ public static class RingLayout
     /// <summary>How far past the hub cap (along +Z) the ring's bounds reach, overlapping a docked ship's.</summary>
     public const float BoundsReach = 0.2f;
 
+    // Side-wall windows in every WallWindowEvery-th deck segment (both walls), sized like the ship's:
+    // sill above the deck, height, and length along the deck.
+    public const int WallWindowEvery = 4;
+    public const float WindowSill = 1.0f, WindowHeight = 1.6f, WallWindowLength = 3.4f;
+
+    // Glass panes in the deck floor: FloorWindowCount of them, evenly spaced, the first one segment
+    // spinward of the spawn (between it and the spoke). Length along the deck, width across it.
+    public const int FloorWindowCount = 4;
+    public const float FloorWindowLength = 3f, FloorWindowWidth = 2.5f;
+
     public static BoxModel Build(RingParameters p)
     {
         var boxes = new List<BoxNode>();
@@ -51,21 +61,42 @@ public static class RingLayout
         var shaftDepth = p.SpokeDepth;
         var spokeDeckIndex = (int)MathF.Round(spoke / deckStep);
         var spokeHubIndex = (int)MathF.Round(spoke / hubStep);
+        var floorWindowFirst = (int)MathF.Round(Deg(p.SpawnAngleDegrees) / deckStep) + 1;
+        var floorWindows = Enumerable.Range(0, FloorWindowCount)
+            .Select(k => (floorWindowFirst + k * p.DeckSegments / FloorWindowCount) % p.DeckSegments)
+            .ToHashSet();
 
         for (var i = 0; i < p.DeckSegments; i++)
         {
             var a = i * deckStep;
             var floorLen = 2 * p.DeckRadius * MathF.Tan(deckStep / 2);
             var stripe = i / 5 % 2 == 0 ? "DeckA" : "DeckB";
-            boxes.Add(Box($"Floor.{i:000}-col", stripe, a, p.DeckRadius + Shell, 0, 0, new Vector3(floorLen, 2 * Shell, p.DeckWidth + 2 * Shell)));
+            if (floorWindows.Contains(i))
+            {
+                AddPanelWithHole(boxes, $"Floor.{i:000}", stripe, a, p.DeckRadius + Shell, floorLen, p.DeckWidth + 2 * Shell,
+                    FloorWindowLength, FloorWindowWidth, thickness: 2 * Shell, pane: $"FloorWindow.{i:000}-col");
+            }
+            else
+            {
+                boxes.Add(Box($"Floor.{i:000}-col", stripe, a, p.DeckRadius + Shell, 0, 0, new Vector3(floorLen, 2 * Shell, p.DeckWidth + 2 * Shell)));
+            }
 
             var wallOuter = p.DeckRadius + Shell;
             var wallInner = ceilingR - Shell;
             var wallLen = 2 * wallOuter * MathF.Tan(deckStep / 2);
             foreach (var side in new[] { -1, 1 })
             {
-                boxes.Add(Box($"Wall{(side < 0 ? "S" : "N")}.{i:000}-col", "Wall", a, (wallOuter + wallInner) / 2, side * (halfW + Shell / 2), 0,
-                    new Vector3(wallLen, wallOuter - wallInner, Shell)));
+                var name = side < 0 ? "S" : "N";
+                var z = side * (halfW + Shell / 2);
+                if (i % WallWindowEvery == WallWindowEvery / 2)
+                {
+                    AddWallWithWindow(boxes, name, i, a, z, wallLen, wallInner, wallOuter, p.DeckRadius);
+                }
+                else
+                {
+                    boxes.Add(Box($"Wall{name}.{i:000}-col", "Wall", a, (wallOuter + wallInner) / 2, z, 0,
+                        new Vector3(wallLen, wallOuter - wallInner, Shell)));
+                }
             }
 
             var ceilLen = 2 * ceilingR * MathF.Tan(deckStep / 2);
@@ -197,15 +228,18 @@ public static class RingLayout
             new Vector3(1.6f, p.HubRadius - end, 3)));
     }
 
-    /// <summary>A panel in the local tangential/axial plane with a centred rectangular hole, as four boxes.</summary>
+    /// <summary>
+    /// A panel in the local tangential/axial plane with a centred rectangular hole, as four boxes, and
+    /// optionally a glass pane named <paramref name="pane"/> filling the hole.
+    /// </summary>
     private static void AddPanelWithHole(List<BoxNode> boxes, string name, string material, float angle, float radius,
-        float length, float width, float holeLength, float holeWidth)
+        float length, float width, float holeLength, float holeWidth, float thickness = Shell, string? pane = null)
     {
         var sideZ = (width - holeWidth) / 2;
         foreach (var side in new[] { -1, 1 })
         {
             boxes.Add(Box($"{name}{(side < 0 ? "S" : "N")}-col", material, angle, radius, side * (holeWidth / 2 + sideZ / 2), 0,
-                new Vector3(length, Shell, sideZ)));
+                new Vector3(length, thickness, sideZ)));
         }
 
         var sideT = (length - holeLength) / 2;
@@ -214,9 +248,34 @@ public static class RingLayout
             foreach (var side in new[] { -1, 1 })
             {
                 boxes.Add(Box($"{name}{(side < 0 ? "Aft" : "Fore")}-col", material, angle, radius, 0, side * (holeLength / 2 + sideT / 2),
-                    new Vector3(sideT, Shell, holeWidth)));
+                    new Vector3(sideT, thickness, holeWidth)));
             }
         }
+
+        if (pane is not null)
+        {
+            boxes.Add(Box(pane, "Glass", angle, radius, 0, 0, new Vector3(holeLength, thickness, holeWidth)));
+        }
+    }
+
+    /// <summary>
+    /// One deck segment's side wall (at axial <paramref name="z"/>) as panels round a glazed window: the sill
+    /// <see cref="WindowSill"/> above the deck, <see cref="WindowHeight"/> tall, <see cref="WallWindowLength"/> long.
+    /// </summary>
+    private static void AddWallWithWindow(List<BoxNode> boxes, string side, int i, float angle, float z,
+        float length, float inner, float outer, float deckRadius)
+    {
+        var sill = deckRadius - WindowSill; // radius of the window's lower edge (radii fall toward the axis)
+        var head = sill - WindowHeight;
+        var half = WallWindowLength / 2;
+        void Panel(string name, string material, float r0, float r1, float t0, float t1) =>
+            boxes.Add(Box(name, material, angle, (r0 + r1) / 2, z, (t0 + t1) / 2, new Vector3(t1 - t0, r1 - r0, Shell)));
+
+        Panel($"Wall{side}.{i:000}Below-col", "Wall", sill, outer, -length / 2, length / 2);
+        Panel($"Wall{side}.{i:000}Above-col", "Wall", inner, head, -length / 2, length / 2);
+        Panel($"Wall{side}.{i:000}Aft-col", "Wall", head, sill, -length / 2, -half);
+        Panel($"Wall{side}.{i:000}Fore-col", "Wall", head, sill, half, length / 2);
+        Panel($"Window{side}.{i:000}-col", "Glass", head, sill, -half, half);
     }
 
     private static BoxNode Box(string name, string material, float angle, float radius, float z, float tangentialOffset, Vector3 size)

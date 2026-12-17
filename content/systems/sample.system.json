@@ -7,11 +7,19 @@
       "kind": "inertial"
     },
     {
-      "$comment": "Non-rotating station frame. Walkable with no model: open space, where anything that leaves the ring or the ship floats.",
-      "id": "station",
+      "$comment": "The star, at the system's origin: a sphere that shines (radius m, luminosity W; Sun-like). No gravity yet: orbits come in M3.",
+      "id": "sun",
       "parent": "system",
       "kind": "fixed",
       "position": [0, 0, 0],
+      "body": { "radius": 6.957e8, "luminosity": 3.828e26 }
+    },
+    {
+      "$comment": "Non-rotating station frame, 1 AU from the sun in the orbital (XY) plane. Walkable with no model: open space, where anything that leaves the ring or the ship floats.",
+      "id": "station",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [1.496e11, 0, 0],
       "walkable": true
     },
     {

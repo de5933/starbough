@@ -11,10 +11,12 @@ const entity = (x: number): EntityState => ({
   orientation: [0, 0, 0, 1],
   up: [0, 1, 0],
 });
-const snap = (time: number, x: number): SnapshotMessage => ({
+const snap = (time: number, x: number, warp = 1): SnapshotMessage => ({
   type: "snapshot",
-  tick: time * 60,
+  tick: Math.round((time / warp) * 60),
   time,
+  warp,
+  warpRequested: warp,
   frames: [{ id: "ship", position: [0, 0, 10 * x], orientation: [0, 0, 0, 1] }],
   entities: [entity(x)],
 });
@@ -36,6 +38,21 @@ describe("SnapshotBuffer", () => {
     buffer.push(snap(1.0, 0), 50.0);
     buffer.push(snap(1.1, 10), 50.1);
     expect(buffer.sample(60).entities[0].position[0]).toBe(10);
+  });
+
+  it("plays a warped world smoothly on the server's real clock, interpolating world time too", () => {
+    // At 10× warp world time runs 1 s per 0.1 s of real time.
+    const buffer = new SnapshotBuffer(0.1);
+    buffer.push(snap(10, 0, 10), 50.0);
+    buffer.push(snap(11, 10, 10), 50.1);
+    buffer.push(snap(12, 20, 10), 50.2);
+    // Local 50.25 → server clock 1.25 → render 1.15: halfway between the last two, in world time as well.
+    const sample = buffer.sample(50.25);
+    expect(sample.entities[0].position[0]).toBeCloseTo(15, 9);
+    expect(sample.time).toBeCloseTo(11.5, 9);
+    // Real time moves the world on steadily at 10×, rather than at 1× with a jump at each snapshot.
+    expect(buffer.sample(50.275).entities[0].position[0]).toBeCloseTo(17.5, 9);
+    expect(buffer.sample(50.275).time).toBeCloseTo(11.75, 9);
   });
 
   it("ignores out-of-order snapshots", () => {

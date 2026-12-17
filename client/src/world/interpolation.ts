@@ -31,7 +31,10 @@ export function interpolateEntity(a: EntityState, b: EntityState, t: number): En
 
 /**
  * Keeps recent snapshots and renders slightly in the past, blending between the two that
- * straddle the render time. Server time is mapped to local time with a smoothed offset.
+ * straddle the render time. The timeline is the server's real clock (tick / tick rate), not world
+ * time, so that under time warp (world time running faster than real time) playback stays smooth;
+ * world time is interpolated along with everything else. Server clock is mapped to local time with
+ * a smoothed offset.
  */
 export class SnapshotBuffer {
   private readonly snapshots: SnapshotMessage[] = [];
@@ -41,15 +44,22 @@ export class SnapshotBuffer {
     /** How far behind the newest snapshot to render, in seconds. */
     private readonly delay = 0.07,
     private readonly capacity = 32,
+    /** Server ticks per second (from the hello). */
+    public tickRate = 60,
   ) {}
+
+  /** A snapshot's place on the server's real clock, in seconds. */
+  private clock(s: SnapshotMessage): number {
+    return s.tick / this.tickRate;
+  }
 
   push(snapshot: SnapshotMessage, localTimeSeconds: number): void {
     const last = this.snapshots[this.snapshots.length - 1];
-    if (last && snapshot.time <= last.time) return;
+    if (last && snapshot.tick <= last.tick) return;
     this.snapshots.push(snapshot);
     if (this.snapshots.length > this.capacity) this.snapshots.shift();
 
-    const sample = snapshot.time - localTimeSeconds;
+    const sample = this.clock(snapshot) - localTimeSeconds;
     // Follow quickly if we fall behind (sample larger), drift slowly otherwise to absorb jitter.
     this.offset = this.offset === null || sample > this.offset ? sample : this.offset + (sample - this.offset) * 0.05;
   }
@@ -65,17 +75,17 @@ export class SnapshotBuffer {
     const renderTime = localTimeSeconds + this.offset - this.delay;
 
     let i = n - 1;
-    while (i > 0 && this.snapshots[i - 1].time > renderTime) i--;
+    while (i > 0 && this.clock(this.snapshots[i - 1]) > renderTime) i--;
     const b = this.snapshots[i];
     const a = i > 0 ? this.snapshots[i - 1] : b;
-    if (a === b || renderTime >= b.time) return whole(b);
-    if (renderTime <= a.time) return whole(a);
+    if (a === b || renderTime >= this.clock(b)) return whole(b);
+    if (renderTime <= this.clock(a)) return whole(a);
 
-    const t = (renderTime - a.time) / (b.time - a.time);
+    const t = (renderTime - this.clock(a)) / (this.clock(b) - this.clock(a));
     const previous = new Map(a.entities.map((e) => [e.id, e]));
     const previousFrames = new Map(a.frames.map((f) => [f.id, f]));
     return {
-      time: renderTime,
+      time: a.time + (b.time - a.time) * t,
       frames: b.frames.map((f) => {
         const p = previousFrames.get(f.id);
         return p ? interpolateFrame(p, f, t) : f;

@@ -21,7 +21,14 @@ public sealed record FrameEntry(
     string? Model,
     bool Walkable,
     IReadOnlyList<GravityEntry>? Gravity,
-    MotionEntry? Motion = null);
+    MotionEntry? Motion = null,
+    BodyEntry? Body = null);
+
+/// <summary>
+/// A sphere centred on the frame's origin, for light and shadow: <c>radius</c> (m) and, if it shines, its
+/// <c>luminosity</c> (W). A body without luminosity only occludes. It has no gravity: give the frame a gravity source for that.
+/// </summary>
+public sealed record BodyEntry(double Radius, double? Luminosity = null);
 
 /// <summary>
 /// A scripted flight plan (see <see cref="ProfileMotion"/>), starting from the frame's position, velocity,
@@ -71,6 +78,11 @@ public sealed record SystemDefinition(string Name, FrameTree Frames, IReadOnlyDi
             if (!entries.TryAdd(ready.Id, ready))
             {
                 throw new InvalidDataException($"Duplicate frame id '{ready.Id}'");
+            }
+
+            if (ready.Body is { } body && (!(body.Radius > 0) || double.IsInfinity(body.Radius) || body.Luminosity is < 0 or double.NaN or double.PositiveInfinity))
+            {
+                throw new InvalidDataException($"Frame '{ready.Id}': a body needs a positive radius and a non-negative luminosity");
             }
 
             var parent = ready.Parent is null ? null : frames[ready.Parent];

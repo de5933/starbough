@@ -41,6 +41,7 @@ Confirmed in M1, using `BepuPhysics 2.5.0-beta.33` (the 2.5 line is the maintain
 - Bepu has no built-in character controller (its demo one is sample code). M1 uses a small custom one (`Characters/CharacterMotor` + `World/GameWorld`): a frictionless capsule with locked rotation, oriented to "up" each tick, velocity-driven walking, a ray cast for ground, ladder and zero-g modes, and RCS thrust (player-set strength, clamped server-side). Up follows −(static apparent gravity) at a bounded turn rate; when floating it follows the client's rolled camera up instead. The server reports what the interact key would do (`interaction`), so the on-screen prompt and the key always agree.
 - Caveat: decks built from flat box segments have a slight crown in each segment, so spheres roll; boxes and capsules are fine.
 - Bodies asleep on a deck would stay asleep when the deck's motion changes under them, so the world wakes a frame's bodies whenever its acceleration or spin (in its own axes) changes from the last tick.
+- Time warp (`TimeWarp`, keys , and .) is world-wide: a tick at warp N runs N steps of the usual fixed size, so physics is exactly as at 1× (a test checks a warped run matches an unwarped one step for step). Ladder 1–100×; the server caps the warp actually run when the steps would overrun half a tick of wall-clock time, and snapshots carry both the warp in effect and the one asked for. Snapshot `tick` counts real ticks and `time` is world time; the client interpolates on the real clock (tick ÷ tick rate) so warped playback stays smooth.
 
 ### Ships and reparenting (M2)
 
@@ -56,6 +57,12 @@ The system frame's +Z is stellar north, the side from which the planets appear t
 
 Patched conics. Bodies and Lagrange-point stations are on rails (Keplerian elements, position is a pure function of time). Ships fly analytic conics around the dominant body, patch at SOI boundaries, and integrate numerically only while burning. Time warp is allowed only when nothing burns.
 
+## Light
+
+Stars and planets are spherical `body` data on frames (`{ "radius": m, "luminosity": W }`, centred on the frame's origin): luminosity makes it a light source, radius alone an occluder. The sample's sun sits at the system origin (radius 6.957e8 m, 3.828e26 W) and the `station` frame 1 AU out along root +X, in the orbital plane. Bodies have no gravity yet: the sun gets a point mass when orbits arrive (M3). At 1 AU doubles resolve ~3e-5 m, which every frame and physics test tolerates; local physics stays in frame coordinates.
+
+The client (`world/sunlight.ts`) computes the light at the camera from the hello's bodies and the interpolated frame poses: the direction to the brightest star in the player's frame axes, and intensity (1 = the Sun at 1 AU, inverse square) times the visible fraction of its disc. Eclipses: each nearer sphere covers a disc of angular radius asin(R/d); the hidden part is the circle-circle overlap on the sky (small-angle; full, annular, partial). Several occluders multiply (exact unless their discs overlap each other). An eye inside an occluder's radius (standing on a planet) sees it as a horizon. The sun disc is drawn at its true angular size on the sky (0.53° from 1 AU) and dims with its visible fraction, flare included; the directional light and shadows follow the same values. No reflections.
+
 ## Rendering
 
 Floating origin centred on the local player, logarithmic depth, and a scaled background scene for distant bodies. Skybox beyond the system.
@@ -65,6 +72,8 @@ Floating origin centred on the local player, logarithmic depth, and a scaled bac
 Server is authoritative. Messages are JSON with a `type` discriminator (see `Networking/Messages.cs` and `client/src/net/protocol.ts`). Positions go over the wire relative to the entity's frame.
 
 Protocol v3 (M2): `hello` carries your player id, the frame tree (with models) and your body size; `snapshot` (30 Hz) carries every frame's pose relative to its parent, and every entity, with players' up, mode and felt gravity terms (including thrust and Euler); the client sends `input` (axes, one-shot actions, look direction) at 30 Hz, naming the frame its view vectors are in, since the client learns of a reparent a round trip late and the server turns them. The client renders 70 ms behind the newest snapshot, interpolating entities and frame poses, in the player's frame: each frame's node is placed relative to it, the player's own frame is static, and the stars take the root's orientation. On a reparent, the camera is carried into the new frame's axes. No client prediction yet.
+
+Protocol v6: the hello's frames carry their `body` (radius, optional luminosity) when they have one.
 
 ## Milestones
 

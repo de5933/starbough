@@ -85,6 +85,11 @@ public static class WebSocketEndpoint
                     var viewFrame = MessageMapping.ViewFrame(input);
                     simulation.Enqueue(world => world.SetInput(playerId, command, viewFrame));
                     break;
+                case TimeWarpMessage warp:
+                    // Untrusted: only the sign counts, one rung per message, clamped to the ladder.
+                    var step = Math.Sign(warp.Step);
+                    simulation.Enqueue(_ => simulation.Warp.Change(step));
+                    break;
             }
         }
     }
@@ -94,11 +99,16 @@ public static class WebSocketEndpoint
         var world = simulation.World;
         var frames = world.System.Frames.Frames
             .OrderBy(f => f.Depth)
-            .Select(f => new FrameInfo(
-                f.Id,
-                f.Parent?.Id,
-                MessageMapping.Wire(f.SampleMotion(0).AngularVelocity),
-                world.System.Entries.TryGetValue(f.Id, out var entry) ? entry.Model : null))
+            .Select(f =>
+            {
+                var entry = world.System.Entries.GetValueOrDefault(f.Id);
+                return new FrameInfo(
+                    f.Id,
+                    f.Parent?.Id,
+                    MessageMapping.Wire(f.SampleMotion(0).AngularVelocity),
+                    entry?.Model,
+                    entry?.Body is { } body ? MessageMapping.ToMessage(body) : null);
+            })
             .ToList();
         var s = world.Settings;
         return new HelloMessage(

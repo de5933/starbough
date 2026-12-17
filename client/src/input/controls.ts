@@ -19,6 +19,34 @@ export function stepThrust(thrust: number, steps: number): number {
   return Math.min(THRUST_MAX, Math.max(THRUST_MIN, thrust * THRUST_STEP ** steps));
 }
 
+/** Keys whose Ctrl/Alt shortcuts close or switch tabs and windows; captured while fullscreen. */
+const LOCKED_KEYS = ["KeyW", "KeyT", "KeyN", "KeyQ", "Tab"];
+
+/** Keyboard Lock API (Chromium only; not in TypeScript's DOM types yet). */
+interface KeyboardLock {
+  lock(codes?: string[]): Promise<void>;
+  unlock(): void;
+}
+
+/**
+ * Enter: page fullscreen on or off. While fullscreen, Chromium browsers let the page lock
+ * LOCKED_KEYS, so Ctrl+W thrusts down instead of closing the tab. Elsewhere it is plain fullscreen.
+ */
+async function toggleFullscreen(): Promise<void> {
+  const keyboard = (navigator as Navigator & { keyboard?: Partial<KeyboardLock> }).keyboard;
+  if (document.fullscreenElement) {
+    keyboard?.unlock?.();
+    await document.exitFullscreen();
+    return;
+  }
+  try {
+    await document.documentElement.requestFullscreen();
+    await keyboard?.lock?.(LOCKED_KEYS);
+  } catch (error) {
+    console.warn("Fullscreen or keyboard lock refused", error);
+  }
+}
+
 /**
  * Camera distance after scrolling `notches` (positive zooms out, fractions allowed for trackpads).
  * Zooming in past ZOOM_MIN snaps to 0, first person; zooming out of first person starts at ZOOM_MIN.
@@ -31,16 +59,28 @@ export function stepZoom(distance: number, notches: number): number {
 }
 
 /**
+ * Time-warp step for a key (by `e.key`, so it follows the keyboard layout): `,` (or `<`) slows the world
+ * down a rung, `.` (or `>`) speeds it up; anything else is 0. The server owns the ladder and clamps it.
+ */
+export function warpStepForKey(key: string): -1 | 0 | 1 {
+  if (key === "," || key === "<") return -1;
+  if (key === "." || key === ">") return 1;
+  return 0;
+}
+
+/**
  * Keyboard and mouse state. Movement keys are held axes; actions (jump, interact, drop) are latched
  * on key-down and consumed once, so a quick tap is never lost between input sends.
  *
- * WASD walk (or thrust when floating) · Shift / Ctrl RCS up / down · + / − RCS strength
+ * WASD walk (or thrust when floating) · Shift / Ctrl RCS up / down · X RCS brake · + / − RCS strength
  * · wheel zoom (all the way in is first person) · Q / E roll · Space jump · C crouch toggle · F interact
- * · G drop crate · V first / third person.
+ * · left mouse throw what you hold · G drop crate · V first / third person · P graphical effects on / off · , / . time warp slower / faster · Enter fullscreen.
  */
 export class Controls {
   private readonly held = new Set<string>();
-  private pending = { jump: false, interact: false, drop: false };
+  private pending = { jump: false, interact: false, drop: false, throw: false };
+  /** Time-warp presses not yet sent: one entry (−1 or +1) per press of , or . */
+  private warpSteps: number[] = [];
   private yaw = 0;
   private pitch = 0;
   /** Current RCS strength in m/s². */
@@ -50,6 +90,8 @@ export class Controls {
   private lastZoom = ZOOM_DEFAULT;
   /** Crouch toggle (C). */
   crouch = false;
+  /** Graphical effects (bloom, chromatic aberration, vignette, lens flare) on or off (P). */
+  effects = true;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -57,23 +99,36 @@ export class Controls {
   ) {
     window.addEventListener("keydown", (e) => {
       // Keep the browser from acting on game keys (Ctrl+S, Ctrl+D, Space scrolling…). Some combinations,
-      // such as Ctrl+W, the browser never hands to the page.
+      // such as Ctrl+W, the browser only hands to the page while it holds a keyboard lock (fullscreen, Enter).
       if (e.ctrlKey || e.code === "Space" || e.code === "Tab") e.preventDefault();
       // + and − repeat while held. By key, not code, so they follow the keyboard layout (= and _ too,
       // so Shift is not needed for +).
       if (e.key === "+" || e.key === "=") this.thrust = stepThrust(this.thrust, 1);
       if (e.key === "-" || e.key === "_") this.thrust = stepThrust(this.thrust, -1);
       if (e.repeat) return;
+      // , and . step the world-wide time warp once per press (no repeat: a held key would race to the top).
+      const warp = warpStepForKey(e.key);
+      if (warp !== 0) this.warpSteps.push(warp);
       this.held.add(e.code);
       if (e.code === "Space") this.pending.jump = true;
       if (e.code === "KeyF") this.pending.interact = true;
       if (e.code === "KeyG") this.pending.drop = true;
       if (e.code === "KeyV") this.toggleView();
       if (e.code === "KeyC") this.crouch = !this.crouch;
+      if (e.code === "KeyP") this.effects = !this.effects;
+      if (e.code === "Enter") void toggleFullscreen();
     });
+    // Ctrl+W closes the tab before the page sees it. Two defences: in fullscreen, Chromium's Keyboard Lock
+    // hands those shortcuts to the page (see toggleFullscreen); everywhere, closing asks "Leave site?"
+    // once the page has been clicked (browsers only show it after a user gesture).
+    window.addEventListener("beforeunload", (e) => e.preventDefault());
     window.addEventListener("keyup", (e) => this.held.delete(e.code));
     window.addEventListener("blur", () => this.held.clear());
     canvas.addEventListener("click", () => void canvas.requestPointerLock?.());
+    // Left button throws what you hold, but only once the mouse is captured: the click that captures it doesn't.
+    document.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && document.pointerLockElement === this.canvas) this.pending.throw = true;
+    });
     canvas.addEventListener(
       "wheel",
       (e) => {
@@ -118,6 +173,11 @@ export class Controls {
     };
   }
 
+  /** X held: the RCS thrusts against the player's motion until they are at rest in their frame. */
+  get brake(): boolean {
+    return this.held.has("KeyX");
+  }
+
   /** Roll input: +1 clockwise (E), −1 counterclockwise (Q). */
   roll(): number {
     return this.key("KeyE") - this.key("KeyQ");
@@ -132,12 +192,19 @@ export class Controls {
   }
 
   get hasPendingAction(): boolean {
-    return this.pending.jump || this.pending.interact || this.pending.drop;
+    return this.pending.jump || this.pending.interact || this.pending.drop || this.pending.throw;
   }
 
-  takeActions(): { jump: boolean; interact: boolean; drop: boolean } {
-    const { jump, interact, drop } = this.pending;
-    this.pending = { ...this.pending, jump: false, interact: false, drop: false };
-    return { jump, interact, drop };
+  /** Time-warp presses since the last call, in order (−1 slower, +1 faster). */
+  takeWarpSteps(): number[] {
+    const steps = this.warpSteps;
+    this.warpSteps = [];
+    return steps;
+  }
+
+  takeActions(): { jump: boolean; interact: boolean; drop: boolean; throw: boolean } {
+    const actions = this.pending;
+    this.pending = { jump: false, interact: false, drop: false, throw: false };
+    return actions;
   }
 }

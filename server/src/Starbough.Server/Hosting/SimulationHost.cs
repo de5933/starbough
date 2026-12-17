@@ -17,6 +17,9 @@ public sealed class SimulationOptions
 
     /// <summary>System file, relative to the content root.</summary>
     public string SystemFile { get; set; } = "systems/sample.system.json";
+
+    /// <summary>Share of each tick's wall-clock time that time-warped steps may use; past it the warp is capped.</summary>
+    public double WarpBudget { get; set; } = 0.5;
 }
 
 /// <summary>
@@ -36,6 +39,7 @@ public sealed class SimulationHost : BackgroundService
         _logger = logger;
         var o = options.Value;
         Clock = new SimulationClock(o.TickRate);
+        Warp = new TimeWarp(Clock.TickDuration * Math.Clamp(o.WarpBudget, 0.05, 0.9));
         _ticksPerSnapshot = Math.Max(1, o.TickRate / Math.Max(1, o.SnapshotRate));
 
         var contentRoot = string.IsNullOrEmpty(o.ContentRoot) ? FindContentRoot() : o.ContentRoot;
@@ -44,7 +48,11 @@ public sealed class SimulationHost : BackgroundService
         _logger.LogInformation("Loaded system '{System}' from {ContentRoot}", system.Name, contentRoot);
     }
 
+    /// <summary>Real (wall-clock) server ticks. World time is <see cref="GameWorld.Time"/>, which runs faster under warp.</summary>
     public SimulationClock Clock { get; }
+
+    /// <summary>World-wide time warp. Touch only on the tick thread (via <see cref="Enqueue"/>).</summary>
+    public TimeWarp Warp { get; }
 
     /// <summary>The world. Read only immutable parts (system, spawn, settings) off the tick thread.</summary>
     public GameWorld World { get; }
@@ -71,14 +79,15 @@ public sealed class SimulationHost : BackgroundService
                     }
                 }
 
-                World.Step(Clock.TickDuration);
+                // Warp runs more fixed-size steps per tick; it never lengthens the step.
+                Warp.Tick(Clock.TickDuration, World.Step);
                 Clock.Advance();
 
                 if (Clock.Tick % _ticksPerSnapshot == 0 && _connections.Count > 0)
                 {
                     var frames = World.FramePoses().Select(MessageMapping.ToMessage).ToList();
                     var entities = World.Snapshot().Select(MessageMapping.ToMessage).ToList();
-                    await _connections.BroadcastAsync(new SnapshotMessage(Clock.Tick, World.Time, frames, entities), stoppingToken);
+                    await _connections.BroadcastAsync(new SnapshotMessage(Clock.Tick, World.Time, Warp.Effective, Warp.Requested, frames, entities), stoppingToken);
                 }
             }
         }

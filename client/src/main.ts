@@ -4,15 +4,18 @@ import { add, conjugate, length, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { AxisGizmo } from "./scene/axes";
+import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
 import { SnapshotBuffer, type WorldSample } from "./world/interpolation";
+import { AU, sunlight, type Sunlight } from "./world/sunlight";
 import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp, transportView } from "./world/look";
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const hud = document.getElementById("hud") as HTMLDivElement;
 const prompt = document.getElementById("prompt") as HTMLDivElement;
 const axes = new AxisGizmo(document.getElementById("axes") as HTMLCanvasElement);
+const velocityMarkers = new VelocityMarkers(document.getElementById("velocity") as HTMLCanvasElement);
 
 // Logarithmic depth is needed at system scale (M3); enable on materials then.
 const engine = new Engine(canvas, true);
@@ -34,6 +37,8 @@ let cameraUp: Vec3 = [0, 1, 0];
 let walkRoll = 0;
 let lastFrame = performance.now() / 1000;
 const ROLL_RATE = 1.2; // rad/s
+/** Sunlight at the camera, as last rendered. */
+let light: Sunlight | null = null;
 
 const now = () => performance.now() / 1000;
 
@@ -55,6 +60,7 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         view = message.player.facing;
         lastUp = null;
         viewFrame = message.player.frame;
+        snapshots.tickRate = message.tickRate;
         loadFrameModels(message);
         break;
       case "snapshot":
@@ -96,10 +102,12 @@ function sendInput(): void {
     jump: actions.jump,
     interact: actions.interact,
     drop: actions.drop,
+    throw: actions.throw,
     view,
     viewUp: cameraUp,
     thrust: controls.thrust,
     crouch: controls.crouch,
+    brake: controls.brake,
     frame: viewFrame ?? hello.player.frame,
   });
 }
@@ -107,6 +115,7 @@ setInterval(sendInput, 1000 / 30);
 
 engine.runRenderLoop(() => {
   if (controls.hasPendingAction) sendInput();
+  for (const step of controls.takeWarpSteps()) connection.send({ type: "timeWarp", step });
 
   const sample = snapshots.sample(now());
   const entities = sample.entities;
@@ -152,18 +161,26 @@ engine.runRenderLoop(() => {
     const rotation = cameraRotation(view, cameraUp);
     world.setCamera(camera, rotation);
     axes.draw(here.orientation, rotation, self.frame, self.gravity?.total ?? null);
+    velocityMarkers.draw(self.velocity, rotation, world.camera.fov);
     const relative = new Map<string, Pose>();
     for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
     world.setFramePoses(relative);
     world.setStars(conjugate(here.orientation));
+    light = sunlight(hello.system.frames, poses, self.frame, camera);
+    world.effects.setSun(light?.direction ?? null, light?.intensity ?? 0, light?.angularRadius, light?.visibleFraction);
+    world.setSun(light?.direction ?? null, light?.intensity ?? 0);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), hello.player.height, hello.player.radius);
+  } else {
+    velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
   }
 
   hud.textContent = hudText(self, sample);
   // The prompt shows exactly when the interact key does something (the server decides: in reach and facing).
-  const hint = self?.interaction ? `[F] ${self.interaction}` : "";
+  // Holding a crate (the only time F drops one), the left button throws it.
+  const hint = !self?.interaction ? "" : self.interaction === "Drop crate" ? "[F] Drop crate   [LMB] Throw" : `[F] ${self.interaction}`;
   prompt.textContent = hint;
   prompt.style.display = hint ? "block" : "none";
+  world.effects.setEnabled(controls.effects);
   world.scene.render();
 });
 
@@ -187,7 +204,7 @@ function hudText(self: EntityState | undefined, sample: WorldSample): string {
     spin > 0
       ? `ω ${spin.toFixed(4)} rad/s (${((spin * 60) / (2 * Math.PI)).toFixed(2)} rpm)`
       : range > 0.5 && info?.parent
-        ? `${range < 1000 ? range.toFixed(1) + " m" : (range / 1000).toFixed(2) + " km"} from ${info.parent}`
+        ? `${range < 1000 ? range.toFixed(1) + " m" : range < 1e9 ? (range / 1000).toFixed(2) + " km" : (range / AU).toFixed(4) + " AU"} from ${info.parent}`
         : info?.model
           ? ""
           : "open space";
@@ -206,8 +223,25 @@ function hudText(self: EntityState | undefined, sample: WorldSample): string {
     `  coriolis    ${fmt(length(g.coriolis))}${spin > 0 ? `   2ωv ${fmt(2 * spin * length(self.velocity))}` : ""}`,
     `  euler       ${fmt(length(g.euler))}`,
     `speed   ${fmt(length(self.velocity))} m/s`,
-    `RCS     ${fmt(controls.thrust)} m/s²  = ${(controls.thrust / 9.80665).toFixed(2)} g  (+ / − to change)`,
+    `RCS     ${fmt(controls.thrust)} m/s²  = ${(controls.thrust / 9.80665).toFixed(2)} g  (+ / − to change)${controls.brake ? "   BRAKING" : ""}`,
     `crates  ${sample.entities.filter((e) => e.kind === "crate").length}`,
+    sunText(light),
+    warpText(snapshots.latest),
   );
   return lines.join("\n");
+}
+
+/** Sunlight here: 1 is the full Sun at 1 AU; how much of the disc is hidden when something eclipses it. */
+function sunText(sun: Sunlight | null): string {
+  if (!sun) return "sun     none";
+  const hidden = 1 - sun.visibleFraction;
+  const eclipse = hidden >= 1 ? "   total eclipse" : hidden > 0.001 ? `   eclipsed ${(hidden * 100).toFixed(0)}%` : "";
+  return `sun     ${sun.intensity.toFixed(3)}×${eclipse}`;
+}
+
+/** World-wide time warp, and the one asked for when the server caps it to keep up. */
+function warpText(latest: { warp: number; warpRequested: number } | undefined): string {
+  const warp = latest?.warp ?? 1;
+  const capped = latest && latest.warpRequested > warp ? `  (${latest.warpRequested}× asked; capped by server load)` : "";
+  return `warp    ${warp}×${capped}   (, / . to change)`;
 }

@@ -18,7 +18,7 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         var hello = await ReceiveJsonAsync(socket, cts.Token);
         Assert.Equal("hello", hello.GetProperty("type").GetString());
         Assert.Equal(60, hello.GetProperty("tickRate").GetInt32());
-        Assert.Equal(3, hello.GetProperty("protocolVersion").GetInt32());
+        Assert.Equal(7, hello.GetProperty("protocolVersion").GetInt32());
         Assert.False(string.IsNullOrEmpty(hello.GetProperty("clientId").GetString()));
         Assert.Equal("ring", hello.GetProperty("player").GetProperty("frame").GetString());
         var playerId = hello.GetProperty("playerId").GetString()!;
@@ -38,6 +38,13 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         var hello = await ReceiveJsonAsync(socket, cts.Token);
         var frameIds = hello.GetProperty("system").GetProperty("frames").EnumerateArray().Select(f => f.GetProperty("id").GetString()).ToList();
         Assert.Contains("ship", frameIds);
+
+        // Bodies ride along with their frames: the sun shines; frames without one send none.
+        var helloFrames = hello.GetProperty("system").GetProperty("frames").EnumerateArray().ToDictionary(f => f.GetProperty("id").GetString()!);
+        var sun = helloFrames["sun"].GetProperty("body");
+        Assert.Equal(6.957e8, sun.GetProperty("radius").GetDouble());
+        Assert.Equal(3.828e26, sun.GetProperty("luminosity").GetDouble());
+        Assert.False(helloFrames["ring"].TryGetProperty("body", out _));
 
         var snapshot = await ReceiveSnapshotAsync(socket, cts.Token);
         var frames = snapshot.GetProperty("frames").EnumerateArray().ToDictionary(f => f.GetProperty("id").GetString()!);
@@ -81,6 +88,29 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Time_warp_messages_step_the_world_wide_warp_and_snapshots_report_it()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        using var socket = await ConnectAsync(cts.Token);
+        await ReceiveJsonAsync(socket, cts.Token); // hello
+
+        var initial = await ReceiveSnapshotAsync(socket, cts.Token);
+        Assert.Equal(1, initial.GetProperty("warp").GetInt32());
+        Assert.Equal(1, initial.GetProperty("warpRequested").GetInt32());
+
+        // Untrusted magnitude: a huge step still moves one rung (1× → 2×).
+        await SendAsync(socket, """{"type":"timeWarp","step":1000}""", cts.Token);
+        var faster = await ReceiveSnapshotUntilAsync(socket, s => s.GetProperty("warpRequested").GetInt32() != 1, cts.Token);
+        Assert.Equal(2, faster.GetProperty("warpRequested").GetInt32());
+
+        // Slowing past 1× clamps there.
+        await SendAsync(socket, """{"type":"timeWarp","step":-1}""", cts.Token);
+        await SendAsync(socket, """{"type":"timeWarp","step":-1}""", cts.Token);
+        var back = await ReceiveSnapshotUntilAsync(socket, s => s.GetProperty("warpRequested").GetInt32() == 1, cts.Token);
+        Assert.Equal(1, back.GetProperty("warp").GetInt32());
+    }
+
+    [Fact]
     public async Task Ping_is_answered_with_pong_echoing_client_time()
     {
         using var cts = new CancellationTokenSource(Timeout);
@@ -112,6 +142,21 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
 
     private static Task<JsonElement> ReceiveSnapshotAsync(WebSocket socket, CancellationToken ct) =>
         ReceiveUntilAsync(socket, "snapshot", ct);
+
+    private static Task SendAsync(WebSocket socket, string json, CancellationToken ct) =>
+        socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, ct);
+
+    private static async Task<JsonElement> ReceiveSnapshotUntilAsync(WebSocket socket, Func<JsonElement, bool> done, CancellationToken ct)
+    {
+        while (true)
+        {
+            var snapshot = await ReceiveSnapshotAsync(socket, ct);
+            if (done(snapshot))
+            {
+                return snapshot;
+            }
+        }
+    }
 
     private static JsonElement PlayerIn(JsonElement snapshot, string playerId) =>
         snapshot.GetProperty("entities").EnumerateArray().Single(e => e.GetProperty("id").GetString() == playerId);

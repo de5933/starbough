@@ -3,7 +3,15 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 7;
+
+/** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
+export interface BodyInfo {
+  /** Metres. */
+  radius: number;
+  /** Watts; absent for bodies that only occlude. */
+  luminosity?: number;
+}
 
 export interface FrameInfo {
   id: string;
@@ -11,6 +19,7 @@ export interface FrameInfo {
   /** Spin relative to the parent frame, in its axes (rad/s). */
   angularVelocity: Vec3;
   model: string | null;
+  body?: BodyInfo;
 }
 
 export interface PlayerInfo {
@@ -76,10 +85,16 @@ export interface FramePose {
   orientation: Quat;
 }
 
+/**
+ * `tick` counts real server ticks (at the hello's `tickRate`); `time` is world time, which runs `warp`
+ * times faster. `warpRequested` is the warp players asked for (higher than `warp` when the server caps it to keep up).
+ */
 export interface SnapshotMessage {
   type: "snapshot";
   tick: number;
   time: number;
+  warp: number;
+  warpRequested: number;
   frames: FramePose[];
   entities: EntityState[];
 }
@@ -116,10 +131,20 @@ export interface InputMessage {
   thrust: number;
   /** Held state: the client toggles it with C. */
   crouch: boolean;
+  /** Held (X): the RCS works against the player's motion instead of along the axes. */
+  brake: boolean;
+  /** One-shot (left mouse button): throw what the player is holding along the view. */
+  throw: boolean;
   frame: string;
 }
 
-export type ClientMessage = PingMessage | InputMessage;
+/** Moves the world-wide time warp one rung along the server's ladder: `step` > 0 faster, < 0 slower. */
+export interface TimeWarpMessage {
+  type: "timeWarp";
+  step: number;
+}
+
+export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -130,14 +155,26 @@ const isVec3 = (v: unknown): v is Vec3 => isTuple(v, 3);
 const isQuat = (v: unknown): v is Quat => isTuple(v, 4);
 const MODES: readonly string[] = ["walking", "climbing", "floating"];
 
+function parseBody(v: unknown): BodyInfo | null {
+  if (!isObject(v) || !isNumber(v.radius) || v.radius <= 0) return null;
+  if (v.luminosity === undefined || v.luminosity === null) return { radius: v.radius };
+  return isNumber(v.luminosity) && v.luminosity >= 0 ? { radius: v.radius, luminosity: v.luminosity } : null;
+}
+
 function parseFrame(v: unknown): FrameInfo | null {
   if (!isObject(v) || !isString(v.id) || !isVec3(v.angularVelocity)) return null;
-  return {
+  const frame: FrameInfo = {
     id: v.id,
     parent: isString(v.parent) ? v.parent : null,
     angularVelocity: v.angularVelocity,
     model: isString(v.model) ? v.model : null,
   };
+  if (v.body !== undefined && v.body !== null) {
+    const body = parseBody(v.body);
+    if (!body) return null;
+    frame.body = body;
+  }
+  return frame;
 }
 
 function parsePlayerInfo(v: unknown): PlayerInfo | null {
@@ -213,10 +250,19 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     }
     case "snapshot": {
       if (!isNumber(data.tick) || !isNumber(data.time) || !Array.isArray(data.entities) || !Array.isArray(data.frames)) return null;
+      if (!isNumber(data.warp) || !isNumber(data.warpRequested)) return null;
       const entities = data.entities.map(parseEntity);
       const frames = data.frames.map(parseFramePose);
       if (entities.some((e) => e === null) || frames.some((f) => f === null)) return null;
-      return { type: "snapshot", tick: data.tick, time: data.time, frames: frames as FramePose[], entities: entities as EntityState[] };
+      return {
+        type: "snapshot",
+        tick: data.tick,
+        time: data.time,
+        warp: data.warp,
+        warpRequested: data.warpRequested,
+        frames: frames as FramePose[],
+        entities: entities as EntityState[],
+      };
     }
     case "pong":
       return isNumber(data.clientTime) && isNumber(data.serverTime)

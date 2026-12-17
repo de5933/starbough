@@ -1,4 +1,5 @@
 using Starbough.Simulation.Characters;
+using Starbough.Simulation.Content;
 using Starbough.Simulation.Gravity;
 using Starbough.Simulation.Mathematics;
 using Starbough.Simulation.World;
@@ -34,6 +35,8 @@ public static class MessageMapping
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
 
+    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity);
+
     public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
 
     /// <summary>The frame named by an input message, if it is a sensible id (untrusted: length-limited).</summary>
@@ -46,6 +49,6 @@ public static class MessageMapping
         static Vector3d Direction(double[]? v) =>
             v is { Length: 3 } && v.All(double.IsFinite) ? new Vector3d(v[0], v[1], v[2]).Normalized() : Vector3d.Zero;
         var thrust = double.IsFinite(m.Thrust) ? Math.Max(0, m.Thrust) : 0;
-        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch);
+        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch, m.Brake, m.Throw);
     }
 }

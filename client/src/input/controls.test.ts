@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepThrust, stepZoom, THRUST_DEFAULT, THRUST_MAX, THRUST_MIN, ZOOM_MAX, ZOOM_MIN } from "./controls";
+import { stepThrust, stepZoom, THRUST_DEFAULT, THRUST_MAX, THRUST_MIN, warpStepForKey, ZOOM_MAX, ZOOM_MIN } from "./controls";
 
 describe("stepThrust", () => {
   it("defaults to 2 g", () => {
@@ -41,5 +41,19 @@ describe("stepZoom", () => {
 
   it("does nothing without a scroll", () => {
     expect(stepZoom(3, 0)).toBe(3);
+  });
+});
+
+describe("warpStepForKey", () => {
+  it("slows down on , and speeds up on . (and their shifted < >)", () => {
+    expect(warpStepForKey(",")).toBe(-1);
+    expect(warpStepForKey("<")).toBe(-1);
+    expect(warpStepForKey(".")).toBe(1);
+    expect(warpStepForKey(">")).toBe(1);
+  });
+
+  it("ignores other keys", () => {
+    expect(warpStepForKey("+")).toBe(0);
+    expect(warpStepForKey("x")).toBe(0);
   });
 });

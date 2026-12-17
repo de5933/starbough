@@ -26,16 +26,28 @@ public sealed record HelloMessage(
 /// <summary>Frames of the loaded system. <see cref="FrameInfo.AngularVelocity"/> is relative to the parent, in its axes.</summary>
 public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
 
-public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model);
+/// <summary><see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.</summary>
+public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model, BodyInfo? Body = null);
+
+/// <summary>A spherical body: radius (m) and, for a light source, luminosity (W).</summary>
+public sealed record BodyInfo(double Radius, double? Luminosity);
 
 /// <summary>Your character: its frame, size, eye offset above the body centre (along up), and initial facing.</summary>
 public sealed record PlayerInfo(string Frame, double Height, double Radius, double EyeOffset, double[] Facing);
 
 /// <summary>
 /// Periodic world state: every frame's pose relative to its parent (so the client can place one frame's
-/// contents in another's), and every entity, relative to its frame.
+/// contents in another's), and every entity, relative to its frame. <see cref="Tick"/> counts real server ticks
+/// (at the hello's tick rate); <see cref="Time"/> is world time, which runs <see cref="Warp"/> times faster.
+/// <see cref="Warp"/> is the time warp in effect; <see cref="WarpRequested"/> the one players asked for (higher when the server caps it to keep up).
 /// </summary>
-public sealed record SnapshotMessage(long Tick, double Time, IReadOnlyList<FramePoseMessage> Frames, IReadOnlyList<EntityMessage> Entities) : ServerMessage;
+public sealed record SnapshotMessage(
+    long Tick,
+    double Time,
+    int Warp,
+    int WarpRequested,
+    IReadOnlyList<FramePoseMessage> Frames,
+    IReadOnlyList<EntityMessage> Entities) : ServerMessage;
 
 /// <summary>A frame's position and orientation relative to its parent, in the parent's axes.</summary>
 public sealed record FramePoseMessage(string Id, double[] Position, double[] Orientation);
@@ -76,6 +88,7 @@ public sealed record PongMessage(double ClientTime, double ServerTime) : ServerM
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(PingMessage), "ping")]
 [JsonDerivedType(typeof(InputMessage), "input")]
+[JsonDerivedType(typeof(TimeWarpMessage), "timeWarp")]
 public abstract record ClientMessage;
 
 public sealed record PingMessage(double ClientTime) : ClientMessage;
@@ -86,6 +99,8 @@ public sealed record PingMessage(double ClientTime) : ClientMessage;
 /// direction and <c>viewUp</c> the camera's up, in the axes of <c>frame</c> (the player's frame as the
 /// client last saw it; it can lag a reparent, so the server turns them). <c>thrust</c> is the RCS
 /// strength in m/s² (the server clamps it). <c>crouch</c> is held state (the client toggles it).
+/// <c>brake</c> is held: the RCS works against the player's motion instead of along the axes.
+/// <c>throw</c> is one-shot: throw what the player is holding.
 /// </summary>
 public sealed record InputMessage(
     double Forward,
@@ -98,11 +113,19 @@ public sealed record InputMessage(
     double[]? ViewUp = null,
     double Thrust = 0,
     bool Crouch = false,
-    string? Frame = null) : ClientMessage;
+    string? Frame = null,
+    bool Brake = false,
+    bool Throw = false) : ClientMessage;
+
+/// <summary>
+/// Asks for the world-wide time warp to move one rung along the server's ladder: <c>step</c> &gt; 0 faster,
+/// &lt; 0 slower (only its sign counts). Any player can change it.
+/// </summary>
+public sealed record TimeWarpMessage(int Step) : ClientMessage;
 
 public static class Protocol
 {
-    public const int Version = 3;
+    public const int Version = 7;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

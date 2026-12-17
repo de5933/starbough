@@ -1,15 +1,19 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import type { Engine } from "@babylonjs/core/Engines/engine";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { CascadedShadowGenerator } from "@babylonjs/core/Lights/Shadows/cascadedShadowGenerator";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -18,6 +22,16 @@ import "@babylonjs/loaders/glTF";
 import { anyPerpendicular, cross, normalize, quatFromBasis, type Quat, type Vec3 } from "../math/vec";
 import type { EntityState } from "../net/protocol";
 import type { Pose } from "../world/frames";
+import { Effects } from "./effects";
+import {
+  pointShadowRange,
+  shadowedFrameLights,
+  SUN_CASCADE_LAMBDA,
+  SUN_CASCADES,
+  SUN_SHADOW_MAX_Z,
+  sunLightIntensity,
+  type FrameLight,
+} from "./lighting";
 
 const v3 = (v: Vec3) => new Vector3(v[0], v[1], v[2]);
 const q4 = (q: Quat) => new Quaternion(q[0], q[1], q[2], q[3]);
@@ -27,8 +41,8 @@ const HIDDEN_SUFFIXES = ["-colonly", "-ladder", "-bounds"];
 
 /**
  * The rendered world, in the coordinates of the player's frame (right-handed, same as the server).
- * Every frame has a node posed relative to the player's frame; its model, lights, entities and plumb
- * discs hang off it. The player's own frame is static here, so the stars turn instead.
+ * Every frame has a node posed relative to the player's frame; its model, lights and entities hang off it.
+ * The player's own frame is static here, so the stars turn instead.
  */
 export class WorldView {
   readonly scene: Scene;
@@ -37,10 +51,19 @@ export class WorldView {
   private readonly frames = new Map<string, TransformNode>();
   private readonly loading = new Set<string>();
   private readonly entities = new Map<string, TransformNode>();
-  private readonly plumbs = new Map<string, Mesh>();
   private readonly crateMaterial: StandardMaterial;
-  private readonly plumbMaterial: StandardMaterial;
+  private readonly visorMaterial: StandardMaterial;
   private readonly avatarMaterial: StandardMaterial;
+  /** Bloom, chromatic aberration, vignette and the sun's lens flare (P toggles them). */
+  readonly effects: Effects;
+  /** Sunlight, in the player's frame's axes; off when the star is hidden or too far. */
+  private readonly sun: DirectionalLight;
+  private readonly sunShadows: CascadedShadowGenerator;
+  /** Each loaded frame's interior light at its origin, and the cube shadow generators made for some of them. */
+  private readonly frameLights = new Map<string, PointLight>();
+  private readonly frameShadows = new Map<string, ShadowGenerator>();
+  /** Avatar and crate meshes: they cast in every shadow map, the frame lights' included. */
+  private entityCasters: AbstractMesh[] = [];
 
   constructor(engine: Engine) {
     const scene = new Scene(engine);
@@ -56,14 +79,23 @@ export class WorldView {
     this.camera.maxZ = 10000; // the ship's round trip reaches ~3 km; logarithmic depth comes with M3
     this.camera.fov = 1.2;
 
+    // A low ambient fill, so what the sun and the frame lights leave in shadow is dark but readable.
     const fill = new HemisphericLight("fill", new Vector3(0, 0, 1), scene);
-    fill.intensity = 0.35;
-    fill.groundColor = new Color3(0.3, 0.3, 0.35);
+    fill.intensity = 0.1;
+    fill.groundColor = new Color3(0.25, 0.25, 0.3);
+    fill.specular = Color3.Black(); // a fill has no highlight
+
+    this.sun = new DirectionalLight("sun", new Vector3(0, 0, -1), scene);
+    this.sun.diffuse = new Color3(1, 0.97, 0.92);
+    this.sun.intensity = 0;
+    this.sun.setEnabled(false); // until setSun says where it is
+    this.sunShadows = createSunShadows(this.sun, this.camera);
 
     this.stars = createStars(scene, 3000, 1500);
     this.stars.infiniteDistance = true; // always behind everything, however far the ship flies
+    this.effects = new Effects(scene, this.camera, this.stars); // the sun sits on the sky with the stars
     this.crateMaterial = material(scene, "crate", new Color3(0.85, 0.5, 0.15));
-    this.plumbMaterial = material(scene, "plumb", new Color3(0.9, 0.1, 0.1), true);
+    this.visorMaterial = material(scene, "visor", new Color3(0.9, 0.1, 0.1), true);
     this.avatarMaterial = material(scene, "avatar", new Color3(0.2, 0.6, 0.9));
   }
 
@@ -88,12 +120,88 @@ export class WorldView {
     light.falloffType = PointLight.FALLOFF_STANDARD;
     light.range = 1000;
     light.parent = parent;
+    light.shadowEnabled = false; // only the nearest frame lights get (cube-mapped) shadows: see updateFrameShadows
+    this.frameLights.set(frameId, light);
 
     const { meshes } = await ImportMeshAsync(url, this.scene);
     for (const mesh of meshes) {
       if (!mesh.parent) mesh.parent = parent; // the loader's __root__
-      if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) mesh.isVisible = false;
+      if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) {
+        mesh.isVisible = false;
+        continue;
+      }
+      allowLights(mesh.material);
+      if (!mesh.getTotalVertices()) continue; // the loader's empty root and marker nodes
+      // Glass (alpha-blended) neither casts nor takes shadows, nor hides the sun's lens flare: sunlight
+      // falls through the windows and canopies, and you can see the sun through them.
+      if (mesh.material?.needAlphaBlendingForMesh(mesh)) continue;
+      mesh.isBlocker = true; // opaque: hides the sun's lens flare
+      mesh.receiveShadows = true;
+      this.sunShadows.addShadowCaster(mesh, false);
     }
+
+    // The cube shadow map reaches the model's farthest corner and no further, for depth precision.
+    light.computeWorldMatrix(true);
+    const { min, max } = parent.getHierarchyBoundingVectors(true, (m) => m.isVisible);
+    const at = light.getAbsolutePosition();
+    light.shadowMinZ = 0.1;
+    light.shadowMaxZ = pointShadowRange([at.x, at.y, at.z], [min.x, min.y, min.z], [max.x, max.y, max.z]);
+  }
+
+  /**
+   * Sunlight: `direction` is a unit vector toward the sun in the player's frame's axes, `intensity` the
+   * irradiance (1 = full sunlight at 1 AU). Null or (near) zero switches the light and its shadows off.
+   */
+  setSun(direction: Vec3 | null, intensity: number): void {
+    const power = direction && Math.hypot(...direction) > 1e-9 ? sunLightIntensity(intensity) : 0;
+    const on = power > 0;
+    if (direction && on) {
+      const toSun = normalize(direction);
+      this.sun.direction.set(-toSun[0], -toSun[1], -toSun[2]); // the way the light travels
+      this.sun.intensity = power;
+    }
+    if (this.sun.isEnabled(false) !== on) this.sun.setEnabled(on);
+  }
+
+  /**
+   * Gives cube shadow maps to the frame lights nearest the player (their own frame's first), and takes
+   * them from the rest. A generator, once made, is kept for when the player comes back.
+   */
+  private updateFrameShadows(playerFrame: string, playerPosition: Vec3): void {
+    const candidates: FrameLight[] = [];
+    for (const frame of this.frameLights.keys()) {
+      const at = this.frameNode(frame).position; // the light sits at its frame's origin
+      candidates.push({ frame, distance: Math.hypot(at.x - playerPosition[0], at.y - playerPosition[1], at.z - playerPosition[2]) });
+    }
+    const wanted = new Set(shadowedFrameLights(candidates, playerFrame));
+    for (const [frame, light] of this.frameLights) {
+      const on = wanted.has(frame);
+      if (on && !this.frameShadows.has(frame)) this.frameShadows.set(frame, this.createFrameShadows(light));
+      if (light.shadowEnabled !== on) light.shadowEnabled = on;
+    }
+  }
+
+  /**
+   * A frame light's cube shadow map. Only avatars and crates cast in it: the light sits inside the
+   * model (in the ring's hub drum, on the ship's mid floor), so the model's own walls would black out
+   * everything it lights. Few casters also keep the six renders a frame cheap.
+   */
+  private createFrameShadows(light: PointLight): ShadowGenerator {
+    const shadows = new ShadowGenerator(1024, light, true, this.camera);
+    shadows.usePoissonSampling = true; // PCF has no cube-map path; Poisson softens the 0.1–0.2 m texels at the ring's deck
+    shadows.bias = 0.0003; // of the light's depth range: about 4 cm at the ring's 143 m, a few mm in the ship
+    shadows.normalBias = 0.02;
+    this.entityCasters = this.entityCasters.filter((m) => !m.isDisposed());
+    for (const mesh of this.entityCasters) shadows.addShadowCaster(mesh, false);
+    return shadows;
+  }
+
+  /** An avatar or crate mesh: casts in every shadow map and receives them. */
+  private castAndReceive(mesh: AbstractMesh): void {
+    mesh.receiveShadows = true;
+    this.sunShadows.addShadowCaster(mesh, false);
+    for (const shadows of this.frameShadows.values()) shadows.addShadowCaster(mesh, false);
+    this.entityCasters.push(mesh);
   }
 
   /** Places every frame, given its pose relative to the player's frame. */
@@ -138,32 +246,14 @@ export class WorldView {
         node.rotationQuaternion = q4(e.orientation);
       }
 
-      this.syncPlumb(e);
+      if (e.id === selfId) this.updateFrameShadows(e.frame, e.position);
     }
 
     for (const [id, node] of this.entities) {
       if (!seen.has(id)) {
         node.dispose();
         this.entities.delete(id);
-        this.plumbs.get(id)?.dispose();
-        this.plumbs.delete(id);
       }
-    }
-  }
-
-  /** Keeps a crate's plumb disc in step: none while carried, a new one each time it is let go. */
-  private syncPlumb(e: EntityState): void {
-    const existing = this.plumbs.get(e.id);
-    const at = e.plumb;
-    if (existing && (!at || Vector3.Distance(existing.metadata as Vector3, v3(at)) > 1e-6)) {
-      existing.dispose();
-      this.plumbs.delete(e.id);
-    }
-    if (at && !this.plumbs.has(e.id)) {
-      const disc = this.createPlumb(e.id, at, e.plumbNormal ?? [0, 1, 0]);
-      disc.parent = this.frameNode(e.frame);
-      disc.metadata = v3(at);
-      this.plumbs.set(e.id, disc);
     }
   }
 
@@ -171,11 +261,14 @@ export class WorldView {
     const root = new TransformNode(`avatar-${id}`, this.scene);
     const body = CreateCapsule(`avatar-body-${id}`, { height, radius }, this.scene);
     body.material = this.avatarMaterial;
+    body.isBlocker = true;
     body.parent = root;
     const visor = CreateBox(`avatar-visor-${id}`, { width: 0.35, height: 0.12, depth: 0.1 }, this.scene);
-    visor.material = this.plumbMaterial;
+    visor.material = this.visorMaterial;
     visor.position = new Vector3(0, height / 2 - 0.25, -radius);
     visor.parent = root;
+    this.castAndReceive(body);
+    this.castAndReceive(visor);
     return root;
   }
 
@@ -183,18 +276,9 @@ export class WorldView {
     const [w, h, d] = e.size ?? [0.2, 0.2, 0.2];
     const box = CreateBox(`crate-${e.id}`, { width: w, height: h, depth: d }, this.scene);
     box.material = this.crateMaterial;
+    box.isBlocker = true;
+    this.castAndReceive(box);
     return box;
-  }
-
-  /** A thin red disc on the surface directly "below" where a crate was released, lying flat on it. */
-  private createPlumb(id: string, at: Vec3, normal: Vec3): Mesh {
-    const disc = CreateCylinder(`plumb-${id}`, { height: 0.01, diameter: 0.18, tessellation: 24 }, this.scene);
-    disc.material = this.plumbMaterial;
-    const up = normalize(normal);
-    disc.position = v3(at).add(v3(up).scale(0.006));
-    const side = anyPerpendicular(up);
-    disc.rotationQuaternion = q4(quatFromBasis(side, up, cross(side, up)));
-    return disc;
   }
 
   get activeCamera(): Camera {
@@ -216,7 +300,39 @@ function material(scene: Scene, name: string, colour: Color3, emissive = false):
   m.diffuseColor = colour;
   m.specularColor = new Color3(0.1, 0.1, 0.1);
   if (emissive) m.emissiveColor = colour.scale(0.6);
+  allowLights(m);
   return m;
+}
+
+/** Room for the fill, the sun and a few frame lights (Babylon's default of 4 would drop some). */
+const MAX_LIGHTS = 6;
+
+function allowLights(m: Material | null): void {
+  if (m && "maxSimultaneousLights" in m && typeof m.maxSimultaneousLights === "number" && m.maxSimultaneousLights < MAX_LIGHTS) {
+    m.maxSimultaneousLights = MAX_LIGHTS;
+  }
+}
+
+/**
+ * The sun's cascaded shadow map, tuned for the ring (100 m radius) and the ship around the player: four
+ * 2048² cascades out to 250 m (about 10 / 22 / 53 / 250 m), stabilised so they do not shimmer as you walk,
+ * PCF filtered. Depth bias is small because the cascades' depth range is clamped to the casters; the
+ * normal bias (2 cm, well under the 0.3 m walls) takes care of acne on surfaces grazed by the light.
+ */
+function createSunShadows(sun: DirectionalLight, camera: Camera): CascadedShadowGenerator {
+  const shadows = new CascadedShadowGenerator(2048, sun, true, camera);
+  shadows.numCascades = SUN_CASCADES;
+  shadows.lambda = SUN_CASCADE_LAMBDA;
+  shadows.shadowMaxZ = SUN_SHADOW_MAX_Z;
+  shadows.stabilizeCascades = true;
+  shadows.depthClamp = true;
+  shadows.cascadeBlendPercentage = 0.08;
+  shadows.usePercentageCloserFiltering = true;
+  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+  shadows.bias = 0.0002;
+  shadows.normalBias = 0.02;
+  shadows.darkness = 0; // the sun's shadow is fully dark: the fill and the frame lights light it
+  return shadows;
 }
 
 /** A point cloud of stars on a large sphere, with a deterministic pseudo-random spread. */

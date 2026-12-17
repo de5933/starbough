@@ -5,12 +5,14 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 3,
+  protocolVersion: 7,
   playerId: "player-abc",
   system: {
     name: "Sample",
     frames: [
       { id: "system", parent: null, angularVelocity: [0, 0, 0], model: null },
+      { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26 } },
+      { id: "moon", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 1.7e6 } },
       { id: "ring", parent: "system", angularVelocity: [0, 0, 0.31321], model: "models/ring.glb" },
     ],
   },
@@ -63,21 +65,36 @@ describe("parseServerMessage", () => {
       { id: "system", position: [0, 0, 0], orientation: [0, 0, 0, 1] },
       { id: "ship", position: [0, 0, 12.6], orientation: [0.7071, 0, 0, 0.7071] },
     ];
-    const snapshot = { type: "snapshot", tick: 120, time: 2, frames, entities: [player, crate] };
+    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, crate] };
     expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
+  it("rejects bodies without a positive radius or with a negative luminosity", () => {
+    const withBody = (body: unknown) => ({
+      ...hello,
+      system: { name: "Sample", frames: [{ id: "system", parent: null, angularVelocity: [0, 0, 0], model: null, body }] },
+    });
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 0 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, luminosity: -1 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ luminosity: 1 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1 })))).not.toBeNull();
+  });
+
   it("rejects snapshots without frame poses (older servers)", () => {
-    expect(parseServerMessage(JSON.stringify({ type: "snapshot", tick: 1, time: 2, entities: [] }))).toBeNull();
-    const badFrame = { type: "snapshot", tick: 1, time: 2, frames: [{ id: "ship", position: [0, 0] }], entities: [] };
+    expect(parseServerMessage(JSON.stringify({ type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, entities: [] }))).toBeNull();
+    const badFrame = { type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, frames: [{ id: "ship", position: [0, 0] }], entities: [] };
     expect(parseServerMessage(JSON.stringify(badFrame))).toBeNull();
+  });
+
+  it("rejects snapshots without the time warp (older servers)", () => {
+    expect(parseServerMessage(JSON.stringify({ type: "snapshot", tick: 1, time: 2, frames: [], entities: [] }))).toBeNull();
   });
 
   it("rejects malformed JSON, unknown types and missing fields", () => {
     expect(parseServerMessage("not json")).toBeNull();
     expect(parseServerMessage('{"type":"mystery"}')).toBeNull();
-    expect(parseServerMessage('{"type":"snapshot","tick":"x","time":2,"frames":[],"entities":[]}')).toBeNull();
-    expect(parseServerMessage('{"type":"snapshot","tick":1,"time":2,"frames":[],"entities":[{"id":"x"}]}')).toBeNull();
+    expect(parseServerMessage('{"type":"snapshot","tick":"x","time":2,"warp":1,"warpRequested":1,"frames":[],"entities":[]}')).toBeNull();
+    expect(parseServerMessage('{"type":"snapshot","tick":1,"time":2,"warp":1,"warpRequested":1,"frames":[],"entities":[{"id":"x"}]}')).toBeNull();
     expect(parseServerMessage(JSON.stringify({ ...hello, player: { frame: "ring" } }))).toBeNull();
     expect(parseServerMessage("null")).toBeNull();
   });
@@ -104,9 +121,17 @@ describe("serializeClientMessage", () => {
       viewUp: [0, 1, 0] as const,
       thrust: 2,
       crouch: false,
+      brake: true,
+      throw: false,
       frame: "ship",
     };
     expect(JSON.parse(serializeClientMessage(input))).toEqual(input);
+  });
+});
+
+describe("serializeClientMessage timeWarp", () => {
+  it("serializes a time warp step", () => {
+    expect(JSON.parse(serializeClientMessage({ type: "timeWarp", step: -1 }))).toEqual({ type: "timeWarp", step: -1 });
   });
 });
 
