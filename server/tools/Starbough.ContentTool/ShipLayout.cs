@@ -37,6 +37,9 @@ public static class ShipLayout
     // Ladder against the +X wall, climbing +Y through hatches in the mid and top floors.
     private const float HatchMinX = 2.3f, HatchHalfZ = 0.9f, RungX = 3.8f, LadderLineX = RungX - 0.4f;
 
+    // Side windows on the mid and top decks, in every wall: sill height, height and half-width.
+    private const float WindowSill = 1.0f, WindowHeight = 1.6f, WindowHalfWidth = 2.8f;
+
     public static BoxModel Build(ShipParameters p)
     {
         var boxes = new List<BoxNode>();
@@ -50,15 +53,17 @@ public static class ShipLayout
         Floor(boxes, "TopFloor", "ShipDeck", p.TopFloor, w, HatchMinX, w, -HatchHalfZ, HatchHalfZ);
         boxes.Add(Box("Canopy-col", "Glass", new Vector3(0, p.Ceiling + Shell / 2, 0), new Vector3(2 * (w + Shell), Shell, 2 * (w + Shell))));
 
-        // Hull walls from the aft hull to the canopy.
+        // Hull walls from the aft hull to the canopy, with a band of windows on the mid and top decks.
+        // The W and E walls overlap the corners; the S and N walls fit between them.
         var bottom = p.CargoFloor - Shell;
         var top = p.Ceiling + Shell;
-        var wallY = (bottom + top) / 2;
-        var wallH = top - bottom;
+        var bands = new[] { p.MidFloor, p.TopFloor }.Select(f => (Low: f + WindowSill, High: f + WindowSill + WindowHeight)).ToArray();
         foreach (var side in new[] { -1, 1 })
         {
-            boxes.Add(Box($"Hull{(side < 0 ? "W" : "E")}-col", "Hull", new Vector3(side * (w + Shell / 2), wallY, 0), new Vector3(Shell, wallH, 2 * (w + Shell))));
-            boxes.Add(Box($"Hull{(side < 0 ? "S" : "N")}-col", "Hull", new Vector3(0, wallY, side * (w + Shell / 2)), new Vector3(2 * w, wallH, Shell)));
+            var x = side * (w + Shell / 2);
+            Wall(boxes, side < 0 ? "W" : "E", w + Shell, bottom, top, bands, (u, v, size) => (new Vector3(x, v, u), new Vector3(Shell, size.Y, size.X)));
+            var z = side * (w + Shell / 2);
+            Wall(boxes, side < 0 ? "S" : "N", w, bottom, top, bands, (u, v, size) => (new Vector3(u, v, z), new Vector3(size.X, size.Y, Shell)));
         }
 
         // Airlock tube below the cargo floor; its aft end is open (the docking port).
@@ -121,6 +126,40 @@ public static class ShipLayout
         boxes.Add(Box("Hull-bounds", "Bounds", new Vector3(0, (boundsBottom + boundsTop) / 2, 0), new Vector3(2 * (w + 0.6f), boundsTop - boundsBottom, 2 * (w + 0.6f))));
 
         return new BoxModel(boxes, markers);
+    }
+
+    /// <summary>
+    /// A hull wall as panels round its windows: solid from <paramref name="bottom"/> to <paramref name="top"/>
+    /// except for one glazed window in each band. <paramref name="place"/> maps a panel's centre (u along the
+    /// wall, v = y) and its size in (u, v) to a position and box size.
+    /// </summary>
+    private static void Wall(List<BoxNode> boxes, string side, float halfLength, float bottom, float top,
+        (float Low, float High)[] bands, Func<float, float, Vector2, (Vector3 Position, Vector3 Size)> place)
+    {
+        var panel = 0;
+        void Add(string name, string material, float u0, float u1, float v0, float v1)
+        {
+            if (u1 - u0 < 0.01f || v1 - v0 < 0.01f)
+            {
+                return;
+            }
+
+            var (position, size) = place((u0 + u1) / 2, (v0 + v1) / 2, new Vector2(u1 - u0, v1 - v0));
+            boxes.Add(Box(name, material, position, size));
+        }
+
+        var below = bottom;
+        for (var i = 0; i < bands.Length; i++)
+        {
+            var (low, high) = bands[i];
+            Add($"Hull{side}.{panel++}-col", "Hull", -halfLength, halfLength, below, low);
+            Add($"Hull{side}.{panel++}-col", "Hull", -halfLength, -WindowHalfWidth, low, high);
+            Add($"Hull{side}.{panel++}-col", "Hull", WindowHalfWidth, halfLength, low, high);
+            Add($"Window{side}.{i}-col", "Glass", -WindowHalfWidth, WindowHalfWidth, low, high);
+            below = high;
+        }
+
+        Add($"Hull{side}.{panel}-col", "Hull", -halfLength, halfLength, below, top);
     }
 
     /// <summary>A floor slab (top surface at <paramref name="y"/>) over ±<paramref name="half"/> in X and Z, with one rectangular opening.</summary>

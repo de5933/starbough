@@ -24,6 +24,38 @@ public class ShipModelTests
     }
 
     [Fact]
+    public void Mid_and_top_decks_have_a_window_in_every_side_at_eye_height()
+    {
+        var windows = Ship.Colliders.Where(c => c.Name.StartsWith("Window", StringComparison.Ordinal)).ToList();
+        Assert.Equal(8, windows.Count);
+        foreach (var deck in new[] { 0.0, 4.0 })
+        {
+            var eye = deck + 1.7; // a standing player's eye
+            foreach (var outward in new[] { Vector3d.UnitX, -Vector3d.UnitX, Vector3d.UnitZ, -Vector3d.UnitZ })
+            {
+                var pane = outward * 4.15 + Vector3d.UnitY * eye;
+                Assert.Contains(windows, w => w.Contains(pane));
+            }
+        }
+    }
+
+    [Fact]
+    public void Hull_walls_are_sealed_round_the_windows()
+    {
+        // Every point on each wall's mid-plane, from the aft hull to the canopy, is inside a hull panel or a pane.
+        for (var y = -4.25; y <= 8.25; y += 0.1)
+        {
+            for (var u = -4.25; u <= 4.25; u += 0.1)
+            {
+                foreach (var point in new[] { new Vector3d(4.15, y, u), new Vector3d(-4.15, y, u), new Vector3d(u, y, 4.15), new Vector3d(u, y, -4.15) })
+                {
+                    Assert.True(Ship.Colliders.Any(c => c.Contains(point)), $"gap in the hull at {point}");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Docked_ship_port_meets_the_hub_port_on_the_spin_axis()
     {
         var dock = InStation("ship", Ship.FindMarker("Dock")!.Value.Position);
