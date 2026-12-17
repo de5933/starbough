@@ -26,11 +26,12 @@ public static class WebSocketEndpoint
 
         var playerId = $"player-{connection.Id[..8]}";
         simulation.Enqueue(world => world.AddPlayer(playerId));
-        registry.Add(connection);
         logger.LogInformation("Client {ClientId} connected as {PlayerId}", connection.Id, playerId);
         try
         {
+            // Hello first, then join the snapshot broadcast, so hello is always the first message.
             await connection.SendAsync(Hello(connection.Id, playerId, simulation), ct);
+            registry.Add(connection);
             await ReceiveLoopAsync(connection, playerId, simulation, ct);
         }
         catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)

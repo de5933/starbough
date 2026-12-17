@@ -180,6 +180,45 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void Crate_can_be_picked_up_carried_and_dropped_with_interact()
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.3);
+        var forward = world.SpawnPoint.Forward;
+        var up = State(world, "p").Player!.Up;
+
+        // Drop one in front, then look down at it where it landed.
+        world.SetInput("p", CharacterInput.None with { Drop = true, View = forward });
+        Run(world, 2);
+        var crateId = world.Snapshot().Single(e => e.Kind == EntityKind.Crate).Id;
+        var player = State(world, "p");
+        var eye = player.Position + up * world.Settings.EyeOffset;
+        var lookAtCrate = (State(world, crateId).Position - eye).Normalized();
+        Run(world, 0.1, () => world.SetInput("p", CharacterInput.None with { View = lookAtCrate }));
+        Assert.Equal("Pick up crate", State(world, "p").Player!.Interaction);
+
+        // Pick it up and walk with it.
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = lookAtCrate });
+        Run(world, 0.05);
+        Run(world, 1.5, () => world.SetInput("p", CharacterInput.None with { Forward = 1, View = forward }));
+        player = State(world, "p");
+        Assert.Equal("Drop crate", player.Player!.Interaction);
+        eye = player.Position + player.Player.Up * world.Settings.EyeOffset;
+        var held = State(world, crateId);
+        Assert.InRange((held.Position - (eye + forward * world.Settings.HoldDistance)).Length, 0, 0.5);
+        Assert.Null(held.Crate!.Plumb);
+
+        // Drop it: it falls to the deck and gets a new plumb point.
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = forward });
+        Run(world, 2);
+        var dropped = State(world, crateId);
+        Assert.NotNull(dropped.Crate!.Plumb);
+        Assert.InRange(AxisDistance(dropped.Position), DeckRadius - 0.15, DeckRadius - 0.05); // on the deck, any way up
+        Assert.NotEqual("Drop crate", State(world, "p").Player!.Interaction);
+    }
+
+    [Fact]
     public void Player_at_spawn_is_not_offered_the_ladder()
     {
         using var world = CreateWorld();

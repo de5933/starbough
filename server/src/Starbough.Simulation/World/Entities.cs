@@ -30,6 +30,9 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
     public bool Grounded { get; internal set; }
     public OrientedBox? Ladder { get; internal set; }
 
+    /// <summary>The crate this player is holding, if any.</summary>
+    public Crate? Carrying { get; internal set; }
+
     /// <summary>What pressing interact would do right now (e.g. "Climb ladder"), or null if nothing.</summary>
     public string? Interaction { get; internal set; }
 
@@ -45,7 +48,10 @@ public sealed class Crate(string id, ReferenceFrame frame, BodyHandle body, Vect
     public Vector3d Size { get; } = size;
 
     /// <summary>Where the crate would land if gravity had no Coriolis term: straight "down" from the release point.</summary>
-    public Vector3d? Plumb { get; } = plumb;
+    public Vector3d? Plumb { get; internal set; } = plumb;
+
+    /// <summary>The player holding this crate, if any.</summary>
+    public Player? CarriedBy { get; internal set; }
 }
 
 /// <summary>Transport-neutral view of one entity for snapshots. Vectors are relative to <see cref="Frame"/>.</summary>

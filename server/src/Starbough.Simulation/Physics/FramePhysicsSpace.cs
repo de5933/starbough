@@ -143,8 +143,8 @@ public sealed class FramePhysicsSpace : IDisposable
 
     public void Step(double dt) => Simulation.Timestep((float)dt);
 
-    /// <summary>Nearest hit along a ray, ignoring <paramref name="ignore"/>. Direction need not be normalised.</summary>
-    public RayHit? RayCast(Vector3d origin, Vector3d direction, double maxDistance, BodyHandle? ignore = null)
+    /// <summary>Nearest hit along a ray, ignoring the given bodies. Direction need not be normalised.</summary>
+    public RayHit? RayCast(Vector3d origin, Vector3d direction, double maxDistance, params BodyHandle[] ignore)
     {
         var dir = direction.Normalized();
         var handler = new ClosestHit { Ignore = ignore, T = float.MaxValue };
@@ -173,12 +173,12 @@ public sealed class FramePhysicsSpace : IDisposable
 
     private struct ClosestHit : IRayHitHandler
     {
-        public BodyHandle? Ignore;
+        public BodyHandle[] Ignore;
         public float T;
         public Vector3 Normal;
 
-        public bool AllowTest(CollidableReference collidable) =>
-            Ignore is not { } ignore || collidable.Mobility == CollidableMobility.Static || collidable.BodyHandle != ignore;
+        public readonly bool AllowTest(CollidableReference collidable) =>
+            collidable.Mobility == CollidableMobility.Static || Array.IndexOf(Ignore, collidable.BodyHandle) < 0;
 
         public bool AllowTest(CollidableReference collidable, int childIndex) => true;
 

@@ -103,7 +103,7 @@ export class WorldView {
         node.rotationQuaternion = q4(e.orientation);
       }
 
-      if (e.plumb && !this.plumbs.has(e.id)) this.plumbs.set(e.id, this.createPlumb(e.id, e.plumb));
+      this.syncPlumb(e);
     }
 
     for (const [id, node] of this.entities) {
@@ -113,6 +113,21 @@ export class WorldView {
         this.plumbs.get(id)?.dispose();
         this.plumbs.delete(id);
       }
+    }
+  }
+
+  /** Keeps a crate's plumb disc in step: none while carried, a new one each time it is let go. */
+  private syncPlumb(e: EntityState): void {
+    const existing = this.plumbs.get(e.id);
+    const at = e.plumb;
+    if (existing && (!at || Vector3.Distance(existing.metadata as Vector3, v3(at)) > 1e-6)) {
+      existing.dispose();
+      this.plumbs.delete(e.id);
+    }
+    if (at && !this.plumbs.has(e.id)) {
+      const disc = this.createPlumb(e.id, at);
+      disc.metadata = v3(at);
+      this.plumbs.set(e.id, disc);
     }
   }
 

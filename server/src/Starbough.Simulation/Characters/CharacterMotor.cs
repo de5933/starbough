@@ -60,6 +60,10 @@ public sealed record CharacterSettings
     public double FloatThreshold { get; init; } = 1.0;
     public double UpTurnRate { get; init; } = 2.5;
 
+    /// <summary>How far away (from the eye) a crate can be picked up, and how far ahead it is held.</summary>
+    public double PickUpReach { get; init; } = 2.2;
+    public double HoldDistance { get; init; } = 1.0;
+
     /// <summary>Length of the capsule's inner segment.</summary>
     public double SegmentLength => Height - 2 * Radius;
 
@@ -135,6 +139,36 @@ public static class CharacterMotor
 
         var heading = Horizontal(view, up).Normalized();
         return Vector3d.Dot(heading, toward.Normalized()) > 0.5;
+    }
+
+    /// <summary>
+    /// How squarely a player at <paramref name="eye"/> looks at <paramref name="point"/>: the cosine of the
+    /// angle off the view, or null if the point is out of <paramref name="reach"/> or more than
+    /// <paramref name="maxAngle"/> radians off the view.
+    /// </summary>
+    public static double? Aim(Vector3d eye, Vector3d view, Vector3d point, double reach, double maxAngle)
+    {
+        var offset = point - eye;
+        var distance = offset.Length;
+        if (distance > reach)
+        {
+            return null;
+        }
+
+        if (distance < 1e-6)
+        {
+            return 1;
+        }
+
+        var cos = Vector3d.Dot(view.Normalized(), offset / distance);
+        return cos >= Math.Cos(maxAngle) ? cos : null;
+    }
+
+    /// <summary>Velocity that pulls a held object toward <paramref name="target"/> while moving with its carrier.</summary>
+    public static Vector3d HoldVelocity(Vector3d position, Vector3d target, Vector3d carrierVelocity, double stiffness = 12, double maxPull = 8)
+    {
+        var pull = (target - position) * stiffness;
+        return carrierVelocity + (pull.Length > maxPull ? pull.Normalized() * maxPull : pull);
     }
 
     /// <summary>Removes the component of <paramref name="v"/> along unit vector <paramref name="up"/>.</summary>

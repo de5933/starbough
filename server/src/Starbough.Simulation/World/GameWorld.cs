@@ -30,7 +30,7 @@ public sealed class GameWorld : IDisposable
             }
 
             var layout = entry.Model is null ? ModelLayout.Empty : loadModel(entry.Model);
-            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders));
+            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders)) { Owner = this };
         }
 
         var spawn = system.Spawn ?? throw new InvalidDataException("System has no spawn");
@@ -74,6 +74,15 @@ public sealed class GameWorld : IDisposable
         if (!_entities.Remove(id, out var entity))
         {
             return false;
+        }
+
+        if (entity is Player { Carrying: { } held })
+        {
+            Release(held, _spaces[entity.Frame.Id]);
+        }
+        else if (entity is Crate { CarriedBy: { } carrier })
+        {
+            carrier.Carrying = null;
         }
 
         _spaces[entity.Frame.Id].Physics.Remove(entity.Body);
@@ -162,7 +171,36 @@ public sealed class GameWorld : IDisposable
         player.Grounded = hit is { } h && h.Distance <= footReach && Vector3d.Dot(h.Normal, up) > 0.6;
 
         var ladder = space.Layout.Ladders.Select(l => (OrientedBox?)l).FirstOrDefault(l => l!.Value.Contains(position));
-        var canGrab = ladder is { } l && CharacterMotor.FacesLadder(position + up * s.EyeOffset, view, up, l);
+        var eye = position + up * s.EyeOffset;
+        var canGrab = ladder is { } l && CharacterMotor.FacesLadder(eye, view, up, l);
+
+        // Interact picks the most specific thing: drop what you hold, else pick up the crate you look at,
+        // else grab the ladder.
+        var crateInView = player.Carrying is null && player.Mode != CharacterMode.Climbing ? CrateInView(space, eye, view) : null;
+        if (crateInView is not null)
+        {
+            canGrab = false;
+        }
+
+        if (input.Interact && player.Carrying is { } held)
+        {
+            Release(held, space);
+            input = input with { Interact = false };
+        }
+        else if (input.Interact && crateInView is not null)
+        {
+            player.Carrying = crateInView;
+            crateInView.CarriedBy = player;
+            crateInView.Plumb = null;
+            physics.SetGravityMode(crateInView.Body, GravityMode.None);
+            input = input with { Interact = false };
+        }
+
+        if (player.Carrying is not null)
+        {
+            canGrab = false;
+        }
+
         if (input.Interact && player.Mode != CharacterMode.Climbing && canGrab)
         {
             player.Mode = CharacterMode.Climbing;
@@ -212,7 +250,17 @@ public sealed class GameWorld : IDisposable
         }
 
         physics.SetVelocity(player.Body, newVelocity);
-        player.Interaction = player.Mode == CharacterMode.Climbing ? "Let go of ladder" : canGrab ? "Climb ladder" : null;
+        if (player.Carrying is { } carried)
+        {
+            var (cp, _, _) = physics.GetState(carried.Body);
+            physics.SetVelocity(carried.Body, CharacterMotor.HoldVelocity(cp, eye + view * s.HoldDistance, newVelocity));
+        }
+
+        player.Interaction = player.Carrying is not null ? "Drop crate"
+            : player.Mode == CharacterMode.Climbing ? "Let go of ladder"
+            : crateInView is not null ? "Pick up crate"
+            : canGrab ? "Climb ladder"
+            : null;
 
         if (input.Drop)
         {
@@ -220,16 +268,52 @@ public sealed class GameWorld : IDisposable
         }
     }
 
+    /// <summary>The crate the player looks at most squarely, within reach, or null.</summary>
+    private Crate? CrateInView(FrameSpace space, Vector3d eye, Vector3d view)
+    {
+        Crate? best = null;
+        var bestAim = double.MinValue;
+        foreach (var crate in space.Crates)
+        {
+            if (crate.CarriedBy is not null)
+            {
+                continue;
+            }
+
+            var (p, _, _) = space.Physics.GetState(crate.Body);
+            if (CharacterMotor.Aim(eye, view, p, Settings.PickUpReach, 0.35) is { } aim && aim > bestAim)
+            {
+                best = crate;
+                bestAim = aim;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Lets go of a held crate where it is, moving as it was, and marks its new plumb point.</summary>
+    private static void Release(Crate crate, FrameSpace space)
+    {
+        var (p, _, _) = space.Physics.GetState(crate.Body);
+        crate.Plumb = Plumb(space, p, crate.Body, crate.CarriedBy!.Body);
+        crate.CarriedBy.Carrying = null;
+        crate.CarriedBy = null;
+        space.Physics.SetGravityMode(crate.Body, GravityMode.Full);
+    }
+
+    /// <summary>The point straight "down" (along static apparent gravity) from <paramref name="at"/>.</summary>
+    private static Vector3d? Plumb(FrameSpace space, Vector3d at, params BepuPhysics.BodyHandle[] ignore)
+    {
+        var down = space.Field!.Evaluate(at, Vector3d.Zero).Static;
+        return down.Length > 1e-6 && space.Physics.RayCast(at, down, 200, ignore) is { } hit
+            ? at + down.Normalized() * hit.Distance
+            : null;
+    }
+
     private void DropCrate(Player player, FrameSpace space, Vector3d at, Vector3d velocity)
     {
         const double size = 0.2;
-        var down = space.Field!.Evaluate(at, Vector3d.Zero).Static;
-        Vector3d? plumb = null;
-        if (down.Length > 1e-6 && space.Physics.RayCast(at, down, 200, player.Body) is { } hit)
-        {
-            plumb = at + down.Normalized() * hit.Distance;
-        }
-
+        var plumb = Plumb(space, at, player.Body);
         var body = space.Physics.AddBox(at, Quaterniond.FromTo(Vector3d.UnitY, player.Up), velocity, new Vector3d(size, size, size), 2);
         var crate = new Crate($"crate-{_nextCrate++}", space.Frame, body, new Vector3d(size, size, size), plumb);
         _entities.Add(crate.Id, crate);
@@ -254,5 +338,7 @@ public sealed class GameWorld : IDisposable
         public ModelLayout Layout { get; } = layout;
         public FramePhysicsSpace Physics { get; } = physics;
         public GravityField? Field { get; set; }
+        public IEnumerable<Crate> Crates => Owner._entities.Values.OfType<Crate>().Where(c => ReferenceEquals(c.Frame, Frame));
+        public GameWorld Owner { get; init; } = null!;
     }
 }
