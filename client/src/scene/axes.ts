@@ -125,25 +125,20 @@ export class AxisGizmo {
       ];
     });
 
+    for (const end of ends.sort((a, b) => a.v[2] - b.v[2])) end.draw(); // farthest first
+
+    // The acceleration always goes on top of the axes, whichever way it points.
     if (acceleration) {
       const magnitude = length(acceleration);
       const text = formatGees(magnitude);
       if (magnitude / G < 0.005) {
-        ends.push({ v: [0, 0, 2], draw: () => pill(g, text, half, half) }); // weightless: a label at the centre
+        pill(g, text, half, half); // weightless: a label at the centre
       } else {
-        const v = scale(inView(camera, acceleration), 1 / magnitude);
-        ends.push({
-          v,
-          draw: () => {
-            const [x, y] = at(v);
-            line(g, half, half, x, y, ACCELERATION_COLOR, 2.5);
-            pill(g, text, x, y);
-          },
-        });
+        const [x, y] = at(scale(inView(camera, acceleration), 1 / magnitude));
+        line(g, half, half, x, y, ACCELERATION_COLOR, 2.5);
+        pill(g, text, x, y);
       }
     }
-
-    for (const end of ends.sort((a, b) => a.v[2] - b.v[2])) end.draw(); // farthest first
 
     label(g, this.global ? "system" : frameName, half, this.size + 8, "#cde", "11px ui-monospace, monospace");
   }
