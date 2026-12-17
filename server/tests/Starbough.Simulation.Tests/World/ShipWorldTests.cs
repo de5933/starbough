@@ -87,6 +87,30 @@ public class ShipWorldTests
     }
 
     [Fact]
+    public void Player_climbs_the_port_ladder_from_the_hub_floor_and_drifts_into_the_docked_ship()
+    {
+        using var world = CreateWorld(0);
+        world.AddPlayer("p", new Vector3d(0, 11.08, 5)); // on the hub floor below the port ladder
+        var view = Vector3d.UnitZ; // facing the north cap
+        RunUntil(world, 0.5, () => world.SetInput("p", CharacterInput.None with { View = view }, "ring"));
+        Assert.True(State(world, "p").Player!.Grounded, "hub spin is enough to stand");
+
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = view }, "ring");
+        world.Step(Dt);
+        Assert.Equal(CharacterMode.Climbing, State(world, "p").Player!.Mode);
+
+        RunUntil(world, 15, () =>
+        {
+            var s = State(world, "p");
+            world.SetInput("p", CharacterInput.None with { Forward = s.Player!.Mode == CharacterMode.Climbing ? 1 : 0, View = view }, "ring");
+        });
+
+        var end = State(world, "p");
+        Assert.Equal("ship", end.Frame);
+        Assert.InRange(end.Position.Y, -6.3, 8); // in the airlock or the hold
+    }
+
+    [Fact]
     public void View_sent_in_another_frames_axes_is_turned_into_the_players_frame()
     {
         using var world = CreateWorld(0);

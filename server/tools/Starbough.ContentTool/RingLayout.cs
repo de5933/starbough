@@ -150,6 +150,8 @@ public static class RingLayout
         // 0.4 m in front of the rungs, which lie along local +X. It reaches 2 m either side of that line.
         boxes.Add(Box("Spoke-ladder", "Ladder", spoke, ladderCentre, 0, railT - 0.4f, new Vector3(4, ladderLen, shaftDepth)));
 
+        AddPortLadder(boxes, p, spoke);
+
         // Spawn on the deck floor, facing (local -Z) spinward toward the spoke.
         var spawnA = Deg(p.SpawnAngleDegrees);
         var up = Inward(spawnA);
@@ -157,6 +159,42 @@ public static class RingLayout
         markers.Add(new MarkerNode("Spawn", Radial(spawnA) * p.DeckRadius, Basis(Vector3.Cross(up, back), up, back)));
 
         return new BoxModel(boxes, markers);
+    }
+
+    /// <summary>
+    /// A ladder up the inside of the north hub cap, in line with the spoke: from the hub floor to the
+    /// docking port on the axis. Climbing off the top while facing the cap pushes you through the port.
+    /// </summary>
+    private static void AddPortLadder(List<BoxNode> boxes, RingParameters p, float angle)
+    {
+        var capInner = p.HubLength / 2;
+        var rungZ = capInner - 0.12f;
+        var toward = Vector3.UnitZ; // from the climbing line to the rungs
+        var up = Inward(angle);
+        var basis = Basis(toward, up, Vector3.Cross(toward, up));
+
+        var top = PortHalfSize + 0.2f; // last rung just below the port's edge
+        var railCentre = (p.HubRadius + top) / 2;
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(new BoxNode($"PortLadderRail{(side < 0 ? "W" : "E")}", "Ladder",
+                Radial(angle) * railCentre + Tangent(angle) * (side * 0.3f) + Vector3.UnitZ * rungZ, basis,
+                new Vector3(0.06f, p.HubRadius - top, 0.06f)));
+        }
+
+        var rung = 0;
+        for (var r = p.HubRadius - 0.3f; r >= top; r -= 0.35f)
+        {
+            boxes.Add(new BoxNode($"PortLadderRung.{rung++:000}", "Ladder", Radial(angle) * r + Vector3.UnitZ * rungZ, basis,
+                new Vector3(0.04f, 0.04f, 0.6f)));
+        }
+
+        // Climb along local +Y toward the axis, hanging 0.4 m in front of the rungs. It ends 0.15 m short of
+        // the axis: stepping off there, the push-off's drift "up" centres you in the port as you pass it.
+        const float end = 0.15f;
+        var volumeCentre = (p.HubRadius + end) / 2;
+        boxes.Add(new BoxNode("Port-ladder", "Ladder", Radial(angle) * volumeCentre + Vector3.UnitZ * (rungZ - 0.4f), basis,
+            new Vector3(1.6f, p.HubRadius - end, 3)));
     }
 
     /// <summary>A panel in the local tangential/axial plane with a centred rectangular hole, as four boxes.</summary>

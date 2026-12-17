@@ -8,10 +8,10 @@ public class RingModelTests
     private static readonly ModelLayout Layout = ModelLayout.Load(ContentPaths.Model("ring.glb"));
 
     [Fact]
-    public void Ring_has_colliders_a_ladder_and_a_spawn()
+    public void Ring_has_colliders_two_ladders_and_a_spawn()
     {
         Assert.True(Layout.Colliders.Count > 400);
-        Assert.Single(Layout.Ladders);
+        Assert.Equal(["Spoke-ladder", "Port-ladder"], Layout.Ladders.Select(l => l.Name));
         Assert.NotNull(Layout.FindMarker("Spawn"));
         Assert.True(Layout.IsBounded);
     }
@@ -36,6 +36,19 @@ public class RingModelTests
         Vector3d OnClimbLine(double radius) => ladder.Centre + outward * (radius - Vector3d.Dot(ladder.Centre, outward));
         Assert.True(ladder.Contains(OnClimbLine(99.5)), "ladder reaches the deck");
         Assert.True(ladder.Contains(OnClimbLine(11)), "ladder reaches into the hub");
+    }
+
+    [Fact]
+    public void Port_ladder_climbs_the_north_cap_from_the_hub_floor_to_the_port_on_the_axis()
+    {
+        var ladder = Layout.Ladders.Single(l => l.Name == "Port-ladder");
+        TestMath.Close(-Vector3d.UnitY, ladder.AxisY, 1e-6); // toward the axis, in line with the spoke
+        TestMath.Close(Vector3d.UnitZ, ladder.AxisX, 1e-6); // rungs on the north cap
+        Vector3d OnClimbLine(double radius) => new(ladder.Centre.X, radius, ladder.Centre.Z);
+        Assert.True(ladder.Contains(OnClimbLine(11.1)), "ladder reaches a player standing on the hub floor");
+        Assert.True(ladder.Contains(OnClimbLine(0.3)), "ladder reaches the port");
+        Assert.False(ladder.Contains(OnClimbLine(0)), "ladder ends just short of the axis");
+        Assert.InRange(ladder.Centre.Z, 5, 5.9); // in front of the cap at z = 6
     }
 
     [Fact]

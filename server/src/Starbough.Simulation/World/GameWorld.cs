@@ -343,8 +343,11 @@ public sealed class GameWorld : IDisposable
         var pushOff = Vector3d.Zero;
         if (player.Mode == CharacterMode.Climbing && (ladder is null || input.Jump || input.Interact))
         {
-            // Climbed off an end or let go: step off the ladder the way you are looking.
+            // Climbed off an end or let go: stop on the ladder, then step off it the way you are looking.
+            // Stopping first matters at the port ladder's top, where the climb would carry you into the
+            // edge of the port rather than through it.
             player.Mode = CharacterMode.Walking;
+            velocity = Vector3d.Zero;
             pushOff = CharacterMotor.Horizontal(view, up).Normalized() * 2 + up * 0.5;
         }
 
