@@ -1,10 +1,11 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Controls } from "./input/controls";
-import { add, length, scale, type Vec3 } from "./math/vec";
+import { add, conjugate, length, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { WorldView } from "./scene/world";
-import { SnapshotBuffer } from "./world/interpolation";
+import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
+import { SnapshotBuffer, type WorldSample } from "./world/interpolation";
 import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp, transportView } from "./world/look";
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -21,8 +22,9 @@ let state: ConnectionState = "connecting";
 let hello: HelloMessage | null = null;
 let rttMs = Number.NaN;
 let problem = "";
-let modelLoaded = "";
 let thirdPerson = false;
+/** The frame whose axes `view`, `cameraUp` and `lastUp` are in: the player's frame as last rendered. */
+let viewFrame: string | null = null;
 let view: Vec3 = [0, 0, -1];
 let lastUp: Vec3 | null = null;
 /** Camera up. Equals gravity's up (plus any roll) when walking; free when floating. */
@@ -51,7 +53,8 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         hello = message;
         view = message.player.facing;
         lastUp = null;
-        loadFrameModel(message);
+        viewFrame = message.player.frame;
+        loadFrameModels(message);
         break;
       case "snapshot":
         snapshots.push(message, now());
@@ -65,11 +68,12 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
 connection.connect();
 setInterval(() => connection.send({ type: "ping", clientTime: performance.now() }), 1000);
 
-function loadFrameModel(h: HelloMessage): void {
-  const model = h.system.frames.find((f) => f.id === h.player.frame)?.model;
-  if (!model || model === modelLoaded) return;
-  modelLoaded = model;
-  world.loadModel(`/${model}`).catch((error: unknown) => console.warn(`Could not load ${model}`, error));
+function loadFrameModels(h: HelloMessage): void {
+  for (const frame of h.system.frames) {
+    if (!frame.model) continue;
+    const model = frame.model;
+    world.loadModel(frame.id, `/${model}`).catch((error: unknown) => console.warn(`Could not load ${model}`, error));
+  }
 }
 
 /** Spin of the player's frame relative to inertial space (coaxial chains in M1, so spins add). */
@@ -95,6 +99,7 @@ function sendInput(): void {
     viewUp: cameraUp,
     thrust: controls.thrust,
     crouch: controls.crouch,
+    frame: viewFrame ?? hello.player.frame,
   });
 }
 setInterval(sendInput, 1000 / 30);
@@ -103,7 +108,8 @@ engine.runRenderLoop(() => {
   if (controls.hasPendingAction) sendInput();
   if (controls.takeToggleView()) thirdPerson = !thirdPerson;
 
-  const entities = snapshots.sample(now());
+  const sample = snapshots.sample(now());
+  const entities = sample.entities;
   const self = hello ? entities.find((e) => e.id === hello!.playerId) : undefined;
 
   const t = now();
@@ -111,6 +117,19 @@ engine.runRenderLoop(() => {
   lastFrame = t;
 
   if (hello && self?.up) {
+    const poses = rootPoses(hello.system.frames, sample.frames);
+    const here = poses.get(self.frame) ?? ORIGIN;
+
+    // Reparented (boarded the ship, fell out into space): carry the camera across into the new frame's
+    // axes, so the view does not jump. Inputs say which frame they are in, so the server copes with the lag.
+    if (viewFrame && viewFrame !== self.frame) {
+      const turn = rotationBetween(poses.get(viewFrame) ?? ORIGIN, here);
+      view = rotate(turn, view);
+      cameraUp = rotate(turn, cameraUp);
+      if (lastUp) lastUp = rotate(turn, lastUp);
+    }
+    viewFrame = self.frame;
+
     const up = self.up;
     const look = controls.takeLook();
     const roll = controls.roll() * ROLL_RATE * dt;
@@ -128,11 +147,14 @@ engine.runRenderLoop(() => {
     const eye = add(self.position, scale(up, self.eyeOffset ?? hello.player.eyeOffset));
     const camera = thirdPerson ? add(add(eye, scale(view, -4)), scale(cameraUp, 0.6)) : eye;
     world.setCamera(camera, cameraRotation(view, cameraUp));
-    world.setFrameSpin(frameSpin(hello, self.frame), snapshots.latest?.time ?? 0);
+    const relative = new Map<string, Pose>();
+    for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
+    world.setFramePoses(relative);
+    world.setStars(conjugate(here.orientation));
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), hello.player.height, hello.player.radius);
   }
 
-  hud.textContent = hudText(self, entities);
+  hud.textContent = hudText(self, sample);
   // The prompt shows exactly when the interact key does something (the server decides: in reach and facing).
   const hint = self?.interaction ? `[F] ${self.interaction}` : "";
   prompt.textContent = hint;
@@ -142,7 +164,7 @@ engine.runRenderLoop(() => {
 
 window.addEventListener("resize", () => engine.resize());
 
-function hudText(self: EntityState | undefined, entities: EntityState[]): string {
+function hudText(self: EntityState | undefined, sample: WorldSample): string {
   const fmt = (v: number, digits = 2) => v.toFixed(digits).padStart(6);
   const lines = [
     `server  ${state}   rtt ${Number.isNaN(rttMs) ? "-" : rttMs.toFixed(1) + " ms"}   fps ${engine.getFps().toFixed(0)}`,
@@ -152,20 +174,35 @@ function hudText(self: EntityState | undefined, entities: EntityState[]): string
   if (!hello) return [...lines, "", "Connected; waiting for the server's hello …"].join("\n");
   if (!self?.gravity) return [...lines, "", "Waiting for your player to spawn …"].join("\n");
 
+  const info = hello.system.frames.find((f) => f.id === self.frame);
   const spin = length(frameSpin(hello, self.frame));
-  const axisDistance = Math.hypot(self.position[0], self.position[1]);
+  const offset = sample.frames.find((f) => f.id === self.frame)?.position;
+  const range = offset ? length(offset) : 0;
+  const where =
+    spin > 0
+      ? `ω ${spin.toFixed(4)} rad/s (${((spin * 60) / (2 * Math.PI)).toFixed(2)} rpm)`
+      : range > 0.5 && info?.parent
+        ? `${range < 1000 ? range.toFixed(1) + " m" : (range / 1000).toFixed(2) + " km"} from ${info.parent}`
+        : info?.model
+          ? ""
+          : "open space";
   const g = self.gravity;
   const total = length(g.total);
+  const axisDistance = Math.hypot(self.position[0], self.position[1]);
   lines.push(
-    `frame   ${self.frame}   ω ${spin.toFixed(4)} rad/s (${((spin * 60) / (2 * Math.PI)).toFixed(2)} rpm)`,
+    `frame   ${self.frame}   ${where}`,
     `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}${self.crouching ? " crouching" : ""}   ${thirdPerson ? "3rd" : "1st"} person`,
-    `r       ${fmt(axisDistance, 1)} m from spin axis`,
+  );
+  if (spin > 0) lines.push(`r       ${fmt(axisDistance, 1)} m from spin axis`);
+  lines.push(
     `g       ${fmt(total)} m/s²  = ${(total / 9.80665).toFixed(3)} g`,
-    `  centrifugal ${fmt(length(g.centrifugal))}   ω²r ${fmt(spin * spin * axisDistance)}`,
-    `  coriolis    ${fmt(length(g.coriolis))}   2ωv ${fmt(2 * spin * length(self.velocity))}`,
+    `  thrust      ${fmt(length(g.translational))}`,
+    `  centrifugal ${fmt(length(g.centrifugal))}${spin > 0 ? `   ω²r ${fmt(spin * spin * axisDistance)}` : ""}`,
+    `  coriolis    ${fmt(length(g.coriolis))}${spin > 0 ? `   2ωv ${fmt(2 * spin * length(self.velocity))}` : ""}`,
+    `  euler       ${fmt(length(g.euler))}`,
     `speed   ${fmt(length(self.velocity))} m/s`,
     `RCS     ${fmt(controls.thrust)} m/s²  (wheel to change)`,
-    `crates  ${entities.filter((e) => e.kind === "crate").length}`,
+    `crates  ${sample.entities.filter((e) => e.kind === "crate").length}`,
   );
   return lines.join("\n");
 }

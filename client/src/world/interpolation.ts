@@ -1,5 +1,20 @@
 import { lerp, normalize, slerp } from "../math/vec";
-import type { EntityState, SnapshotMessage } from "../net/protocol";
+import type { EntityState, FramePose, SnapshotMessage } from "../net/protocol";
+
+/** The world at one render instant: server time, frame poses and entities. */
+export interface WorldSample {
+  time: number;
+  frames: FramePose[];
+  entities: EntityState[];
+}
+
+const EMPTY: WorldSample = { time: 0, frames: [], entities: [] };
+
+export function interpolateFrame(a: FramePose, b: FramePose, t: number): FramePose {
+  return { id: b.id, position: lerp(a.position, b.position, t), orientation: slerp(a.orientation, b.orientation, t) };
+}
+
+const whole = (s: SnapshotMessage): WorldSample => ({ time: s.time, frames: s.frames, entities: s.entities });
 
 /** Blends two states of one entity. Discrete fields come from the later state. */
 export function interpolateEntity(a: EntityState, b: EntityState, t: number): EntityState {
@@ -43,24 +58,32 @@ export class SnapshotBuffer {
     return this.snapshots[this.snapshots.length - 1];
   }
 
-  /** Entities as of local time, interpolated. Empty until the first snapshot arrives. */
-  sample(localTimeSeconds: number): EntityState[] {
+  /** The world as of local time, interpolated. Empty until the first snapshot arrives. */
+  sample(localTimeSeconds: number): WorldSample {
     const n = this.snapshots.length;
-    if (n === 0 || this.offset === null) return [];
+    if (n === 0 || this.offset === null) return EMPTY;
     const renderTime = localTimeSeconds + this.offset - this.delay;
 
     let i = n - 1;
     while (i > 0 && this.snapshots[i - 1].time > renderTime) i--;
     const b = this.snapshots[i];
     const a = i > 0 ? this.snapshots[i - 1] : b;
-    if (a === b || renderTime >= b.time) return b.entities;
-    if (renderTime <= a.time) return a.entities;
+    if (a === b || renderTime >= b.time) return whole(b);
+    if (renderTime <= a.time) return whole(a);
 
     const t = (renderTime - a.time) / (b.time - a.time);
     const previous = new Map(a.entities.map((e) => [e.id, e]));
-    return b.entities.map((e) => {
-      const p = previous.get(e.id);
-      return p ? interpolateEntity(p, e, t) : e;
-    });
+    const previousFrames = new Map(a.frames.map((f) => [f.id, f]));
+    return {
+      time: renderTime,
+      frames: b.frames.map((f) => {
+        const p = previousFrames.get(f.id);
+        return p ? interpolateFrame(p, f, t) : f;
+      }),
+      entities: b.entities.map((e) => {
+        const p = previous.get(e.id);
+        return p ? interpolateEntity(p, e, t) : e;
+      }),
+    };
   }
 }

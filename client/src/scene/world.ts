@@ -17,18 +17,25 @@ import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import { anyPerpendicular, cross, normalize, quatFromBasis, type Quat, type Vec3 } from "../math/vec";
 import type { EntityState } from "../net/protocol";
+import type { Pose } from "../world/frames";
 
 const v3 = (v: Vec3) => new Vector3(v[0], v[1], v[2]);
 const q4 = (q: Quat) => new Quaternion(q[0], q[1], q[2], q[3]);
 
+/** Node names with these suffixes are volumes the simulation reads, never drawn (see content/README.md). */
+const HIDDEN_SUFFIXES = ["-colonly", "-ladder", "-bounds"];
+
 /**
  * The rendered world, in the coordinates of the player's frame (right-handed, same as the server).
- * The habitat is static here; the stars wheel round instead, at minus the frame's spin.
+ * Every frame has a node posed relative to the player's frame; its model, lights, entities and plumb
+ * discs hang off it. The player's own frame is static here, so the stars turn instead.
  */
 export class WorldView {
   readonly scene: Scene;
   readonly camera: UniversalCamera;
   private readonly stars: Mesh;
+  private readonly frames = new Map<string, TransformNode>();
+  private readonly loading = new Set<string>();
   private readonly entities = new Map<string, TransformNode>();
   private readonly plumbs = new Map<string, Mesh>();
   private readonly crateMaterial: StandardMaterial;
@@ -46,36 +53,61 @@ export class WorldView {
     this.camera.inputs.clear(); // view is driven by the player controller
     this.camera.rotationQuaternion = Quaternion.Identity();
     this.camera.minZ = 0.05;
-    this.camera.maxZ = 5000;
+    this.camera.maxZ = 10000; // the ship's round trip reaches ~3 km; logarithmic depth comes with M3
     this.camera.fov = 1.2;
 
-    // Light from the axis lights every deck surface from "above", wherever you stand.
-    const axial = new PointLight("axis-light", Vector3.Zero(), scene);
-    axial.intensity = 1.0;
-    axial.falloffType = PointLight.FALLOFF_STANDARD;
-    axial.range = 1000;
     const fill = new HemisphericLight("fill", new Vector3(0, 0, 1), scene);
     fill.intensity = 0.35;
     fill.groundColor = new Color3(0.3, 0.3, 0.35);
 
     this.stars = createStars(scene, 3000, 1500);
+    this.stars.infiniteDistance = true; // always behind everything, however far the ship flies
     this.crateMaterial = material(scene, "crate", new Color3(0.85, 0.5, 0.15));
     this.plumbMaterial = material(scene, "plumb", new Color3(0.9, 0.1, 0.1), true);
     this.avatarMaterial = material(scene, "avatar", new Color3(0.2, 0.6, 0.9));
   }
 
-  async loadModel(url: string): Promise<void> {
+  /** The scene node for a frame (created on first use, at the player's origin until posed). */
+  private frameNode(id: string): TransformNode {
+    let node = this.frames.get(id);
+    if (!node) {
+      node = new TransformNode(`frame-${id}`, this.scene);
+      node.rotationQuaternion = Quaternion.Identity();
+      this.frames.set(id, node);
+    }
+    return node;
+  }
+
+  /** Loads a frame's model under its node, with a light at the frame's origin (the ring's axis, the ship's core). */
+  async loadModel(frameId: string, url: string): Promise<void> {
+    if (this.loading.has(frameId)) return;
+    this.loading.add(frameId);
+    const parent = this.frameNode(frameId);
+    const light = new PointLight(`light-${frameId}`, Vector3.Zero(), this.scene);
+    light.intensity = 1.0;
+    light.falloffType = PointLight.FALLOFF_STANDARD;
+    light.range = 1000;
+    light.parent = parent;
+
     const { meshes } = await ImportMeshAsync(url, this.scene);
     for (const mesh of meshes) {
-      if (mesh.name.endsWith("-colonly") || mesh.name.endsWith("-ladder")) mesh.isVisible = false;
+      if (!mesh.parent) mesh.parent = parent; // the loader's __root__
+      if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) mesh.isVisible = false;
     }
   }
 
-  /** Rotates the star field: in a frame spinning at ω, inertial space turns at −ω. */
-  setFrameSpin(angularVelocity: Vec3, time: number): void {
-    const rate = Math.hypot(...angularVelocity);
-    const axis = rate > 0 ? normalize(angularVelocity) : ([0, 0, 1] as Vec3);
-    this.stars.rotationQuaternion = Quaternion.RotationAxis(v3(axis), -rate * time);
+  /** Places every frame, given its pose relative to the player's frame. */
+  setFramePoses(poses: ReadonlyMap<string, Pose>): void {
+    for (const [id, pose] of poses) {
+      const node = this.frameNode(id);
+      node.position.copyFrom(v3(pose.position));
+      node.rotationQuaternion!.copyFrom(q4(pose.orientation));
+    }
+  }
+
+  /** Orients the star field: the inertial root's orientation as seen from the player's frame. */
+  setStars(orientation: Quat): void {
+    this.stars.rotationQuaternion = q4(orientation);
   }
 
   setCamera(position: Vec3, rotation: Quat): void {
@@ -94,6 +126,8 @@ export class WorldView {
         this.entities.set(e.id, node);
       }
 
+      const frame = this.frameNode(e.frame);
+      if (node.parent !== frame) node.parent = frame;
       node.position.copyFrom(v3(e.position));
       if (e.kind === "player" && e.up) {
         const facing = e.id === selfId && selfFacing ? selfFacing : null;
@@ -126,7 +160,8 @@ export class WorldView {
       this.plumbs.delete(e.id);
     }
     if (at && !this.plumbs.has(e.id)) {
-      const disc = this.createPlumb(e.id, at);
+      const disc = this.createPlumb(e.id, at, e.plumbNormal ?? [0, 1, 0]);
+      disc.parent = this.frameNode(e.frame);
       disc.metadata = v3(at);
       this.plumbs.set(e.id, disc);
     }
@@ -151,15 +186,14 @@ export class WorldView {
     return box;
   }
 
-  /** A thin red disc on the deck directly "below" where a crate was released. */
-  private createPlumb(id: string, at: Vec3): Mesh {
+  /** A thin red disc on the surface directly "below" where a crate was released, lying flat on it. */
+  private createPlumb(id: string, at: Vec3, normal: Vec3): Mesh {
     const disc = CreateCylinder(`plumb-${id}`, { height: 0.01, diameter: 0.18, tessellation: 24 }, this.scene);
     disc.material = this.plumbMaterial;
-    // Spin-axis frames: the disc's normal points from the deck toward the axis.
-    const inward = normalize([-at[0], -at[1], 0]);
-    disc.position = v3(at).add(v3(inward).scale(0.006));
-    const side = normalize(cross(inward, [0, 0, 1]));
-    disc.rotationQuaternion = q4(quatFromBasis(side, inward, cross(side, inward)));
+    const up = normalize(normal);
+    disc.position = v3(at).add(v3(up).scale(0.006));
+    const side = anyPerpendicular(up);
+    disc.rotationQuaternion = q4(quatFromBasis(side, up, cross(side, up)));
     return disc;
   }
 

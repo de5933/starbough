@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export interface FrameInfo {
   id: string;
@@ -34,11 +34,14 @@ export interface HelloMessage {
 
 export type CharacterMode = "walking" | "climbing" | "floating";
 
+/** Apparent gravity split into terms (m/s², frame axes). `translational` is the frame's thrust (−a); `euler` is −ω̇ × r. */
 export interface GravityInfo {
   total: Vec3;
   centrifugal: Vec3;
   coriolis: Vec3;
   gravitational: Vec3;
+  translational: Vec3;
+  euler: Vec3;
 }
 
 export interface EntityState {
@@ -61,14 +64,23 @@ export interface EntityState {
   gravity?: GravityInfo;
   // Crates
   size?: Vec3;
-  /** Where the crate would have landed without Coriolis. */
+  /** Where the crate would have landed without Coriolis, and the surface normal there. */
   plumb?: Vec3;
+  plumbNormal?: Vec3;
+}
+
+/** A frame's pose relative to its parent, in the parent's axes. */
+export interface FramePose {
+  id: string;
+  position: Vec3;
+  orientation: Quat;
 }
 
 export interface SnapshotMessage {
   type: "snapshot";
   tick: number;
   time: number;
+  frames: FramePose[];
   entities: EntityState[];
 }
 
@@ -88,7 +100,8 @@ export interface PingMessage {
 /**
  * Player intent. Axes in [-1, 1]; `up` fires the RCS thrusters (or climbs on a ladder).
  * Actions are one-shot: true once per press. `viewUp` is the camera's up (it matters when rolled while
- * floating); `thrust` is the RCS strength in m/s² (the server clamps it).
+ * floating); `thrust` is the RCS strength in m/s² (the server clamps it). `view` and `viewUp` are in the
+ * axes of `frame`: the player's frame as this client renders it, which can lag the server's after a reparent.
  */
 export interface InputMessage {
   type: "input";
@@ -103,6 +116,7 @@ export interface InputMessage {
   thrust: number;
   /** Held state: the client toggles it with C. */
   crouch: boolean;
+  frame: string;
 }
 
 export type ClientMessage = PingMessage | InputMessage;
@@ -136,10 +150,16 @@ function parsePlayerInfo(v: unknown): PlayerInfo | null {
 
 function parseGravity(v: unknown): GravityInfo | null {
   if (!isObject(v)) return null;
-  const { total, centrifugal, coriolis, gravitational } = v;
-  return isVec3(total) && isVec3(centrifugal) && isVec3(coriolis) && isVec3(gravitational)
-    ? { total, centrifugal, coriolis, gravitational }
+  const { total, centrifugal, coriolis, gravitational, translational, euler } = v;
+  return isVec3(total) && isVec3(centrifugal) && isVec3(coriolis) && isVec3(gravitational) && isVec3(translational) && isVec3(euler)
+    ? { total, centrifugal, coriolis, gravitational, translational, euler }
     : null;
+}
+
+function parseFramePose(v: unknown): FramePose | null {
+  if (!isObject(v)) return null;
+  const { id, position, orientation } = v;
+  return isString(id) && isVec3(position) && isQuat(orientation) ? { id, position, orientation } : null;
 }
 
 function parseEntity(v: unknown): EntityState | null {
@@ -159,6 +179,7 @@ function parseEntity(v: unknown): EntityState | null {
   if (gravity) entity.gravity = gravity;
   if (isVec3(v.size)) entity.size = v.size;
   if (isVec3(v.plumb)) entity.plumb = v.plumb;
+  if (isVec3(v.plumbNormal)) entity.plumbNormal = v.plumbNormal;
   return entity;
 }
 
@@ -191,10 +212,11 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       };
     }
     case "snapshot": {
-      if (!isNumber(data.tick) || !isNumber(data.time) || !Array.isArray(data.entities)) return null;
+      if (!isNumber(data.tick) || !isNumber(data.time) || !Array.isArray(data.entities) || !Array.isArray(data.frames)) return null;
       const entities = data.entities.map(parseEntity);
-      if (entities.some((e) => e === null)) return null;
-      return { type: "snapshot", tick: data.tick, time: data.time, entities: entities as EntityState[] };
+      const frames = data.frames.map(parseFramePose);
+      if (entities.some((e) => e === null) || frames.some((f) => f === null)) return null;
+      return { type: "snapshot", tick: data.tick, time: data.time, frames: frames as FramePose[], entities: entities as EntityState[] };
     }
     case "pong":
       return isNumber(data.clientTime) && isNumber(data.serverTime)

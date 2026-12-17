@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 2,
+  protocolVersion: 3,
   playerId: "player-abc",
   system: {
     name: "Sample",
@@ -31,7 +31,14 @@ const player = {
   crouching: false,
   height: 1.8,
   eyeOffset: 0.75,
-  gravity: { total: [0, 9.72, 0], centrifugal: [0, 9.72, 0], coriolis: [0, 0, 0], gravitational: [0, 0, 0] },
+  gravity: {
+    total: [0, 9.72, 0],
+    centrifugal: [0, 9.72, 0],
+    coriolis: [0, 0, 0],
+    gravitational: [0, 0, 0],
+    translational: [0, 0, 0],
+    euler: [0, 0, 0],
+  },
 };
 
 describe("parseServerMessage", () => {
@@ -50,16 +57,27 @@ describe("parseServerMessage", () => {
       orientation: [0, 0, 0, 1],
       size: [0.2, 0.2, 0.2],
       plumb: [0, 100, 0],
+      plumbNormal: [0, -1, 0],
     };
-    const parsed = parseServerMessage(JSON.stringify({ type: "snapshot", tick: 120, time: 2, entities: [player, crate] }));
-    expect(parsed).toEqual({ type: "snapshot", tick: 120, time: 2, entities: [player, crate] });
+    const frames = [
+      { id: "system", position: [0, 0, 0], orientation: [0, 0, 0, 1] },
+      { id: "ship", position: [0, 0, 12.6], orientation: [0.7071, 0, 0, 0.7071] },
+    ];
+    const snapshot = { type: "snapshot", tick: 120, time: 2, frames, entities: [player, crate] };
+    expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("rejects snapshots without frame poses (older servers)", () => {
+    expect(parseServerMessage(JSON.stringify({ type: "snapshot", tick: 1, time: 2, entities: [] }))).toBeNull();
+    const badFrame = { type: "snapshot", tick: 1, time: 2, frames: [{ id: "ship", position: [0, 0] }], entities: [] };
+    expect(parseServerMessage(JSON.stringify(badFrame))).toBeNull();
   });
 
   it("rejects malformed JSON, unknown types and missing fields", () => {
     expect(parseServerMessage("not json")).toBeNull();
     expect(parseServerMessage('{"type":"mystery"}')).toBeNull();
-    expect(parseServerMessage('{"type":"snapshot","tick":"x","time":2,"entities":[]}')).toBeNull();
-    expect(parseServerMessage('{"type":"snapshot","tick":1,"time":2,"entities":[{"id":"x"}]}')).toBeNull();
+    expect(parseServerMessage('{"type":"snapshot","tick":"x","time":2,"frames":[],"entities":[]}')).toBeNull();
+    expect(parseServerMessage('{"type":"snapshot","tick":1,"time":2,"frames":[],"entities":[{"id":"x"}]}')).toBeNull();
     expect(parseServerMessage(JSON.stringify({ ...hello, player: { frame: "ring" } }))).toBeNull();
     expect(parseServerMessage("null")).toBeNull();
   });
@@ -86,6 +104,7 @@ describe("serializeClientMessage", () => {
       viewUp: [0, 1, 0] as const,
       thrust: 2,
       crouch: false,
+      frame: "ship",
     };
     expect(JSON.parse(serializeClientMessage(input))).toEqual(input);
   });
@@ -93,7 +112,7 @@ describe("serializeClientMessage", () => {
 
 describe("incompatibleServerVersion", () => {
   it("spots a hello from an older server", () => {
-    expect(incompatibleServerVersion('{"type":"hello","clientId":"a","tickRate":60,"protocolVersion":1}')).toBe(1);
+    expect(incompatibleServerVersion('{"type":"hello","clientId":"a","tickRate":60,"protocolVersion":2}')).toBe(2);
     expect(incompatibleServerVersion(JSON.stringify(hello))).toBeNull();
     expect(incompatibleServerVersion('{"type":"snapshot"}')).toBeNull();
   });
