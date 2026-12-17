@@ -26,6 +26,21 @@ Per entity, per tick, summed over the frame chain:
 
 "Down" is the direction of the total. Gravity regions are data on frames, not code.
 
+### Implementation (M1)
+
+- `Frames/`: `ReferenceFrame` with a `FrameMotion` (a pure function of time; `UniformMotion` covers fixed, spinning and constantly accelerating frames). `FrameKinematics.Of(frame, t)` composes motion up the chain into inertial position, velocity, acceleration, orientation, Ω and Ω̇. `FrameTree.Convert` reparents a state between any two frames.
+- `Gravity/`: `GravityField.For(tree, frame, t)` is built once per tick per frame; `Evaluate(r, v)` returns an `ApparentGravity` split into gravitational, centrifugal, Coriolis, Euler and translational terms. Real sources (`PointMass`, `MasconCluster`) are data on frames, with an optional influence radius.
+- Tests check ω²r at several radii, 2ωv Coriolis, consistency with numerically differentiated inertial motion, frame composition (nested spins, gyroscopic Ω̇), and the dropped-object deflection against the closed form R(ωt − atan ωt) with t = √(R² − r₀²)/(ωr₀).
+
+## Physics (BepuPhysics v2)
+
+Confirmed in M1, using `BepuPhysics 2.5.0-beta.33` (the 2.5 line is the maintained one; the last stable, 2.4.0, is from 2022).
+
+- One Bepu `Simulation` per walkable frame, in that frame's local coordinates (`Physics/FramePhysicsSpace`).
+- Per-body gravity works: the pose-integrator callback evaluates the frame's `GravityField` at each body's own position and velocity every substep, so Coriolis is included. A free fall at 60 Hz with 4 substeps lands within 3% of the analytic deflection; a crate dropped on the deck lands antispinward as predicted.
+- Bepu has no built-in character controller (its demo one is sample code). M1 uses a small custom one (`Characters/CharacterMotor` + `World/GameWorld`): a frictionless capsule with locked rotation, oriented to "up" each tick, velocity-driven walking, a ray cast for ground, ladder and zero-g modes. Up follows −(static apparent gravity) at a bounded turn rate.
+- Caveat: decks built from flat box segments have a slight crown in each segment, so spheres roll; boxes and capsules are fine.
+
 ## Orbits
 
 Patched conics. Bodies and Lagrange-point stations are on rails (Keplerian elements, position is a pure function of time). Ships fly analytic conics around the dominant body, patch at SOI boundaries, and integrate numerically only while burning. Time warp is allowed only when nothing burns.
@@ -37,6 +52,8 @@ Floating origin centred on the local player, logarithmic depth, and a scaled bac
 ## Networking
 
 Server is authoritative. Messages are JSON with a `type` discriminator (see `Networking/Messages.cs` and `client/src/net/protocol.ts`). Positions go over the wire relative to the entity's frame.
+
+Protocol v2 (M1): `hello` carries your player id, the frame tree and your body size; `snapshot` (30 Hz) carries every entity with players' up, mode and felt gravity terms; the client sends `input` (axes, one-shot actions, look direction) at 30 Hz. The client renders 70 ms behind the newest snapshot, interpolating, in the player's frame: the habitat is static and the stars turn at −Ω. No client prediction yet.
 
 ## Milestones
 
@@ -51,9 +68,8 @@ Server is authoritative. Messages are JSON with a `type` discriminator (see `Net
 
 ## Open questions
 
-- BepuPhysics v2 vs alternatives (confirm in M1, esp. character controller).
 - WebSocket vs SignalR (M0 uses raw WebSocket).
-- Collision naming convention (proposal in `content/README.md`).
+- Collision naming convention (in use: see `content/README.md`; confirm before real Blender content).
 - System file format (JSON vs YAML) and schema.
 - Orbit units and time scale; time-warp policy for multiplayer.
 - Mascon authoring: hand-placed in Blender vs generated from mesh.

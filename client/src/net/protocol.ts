@@ -1,18 +1,69 @@
 // Wire protocol. Keep in sync with server/src/Starbough.Server/Networking/Messages.cs.
+// Vectors are [x, y, z] and quaternions [x, y, z, w], relative to the entity's frame. Units: m, s, kg.
 
-export const PROTOCOL_VERSION = 1;
+import type { Quat, Vec3 } from "../math/vec";
+
+export const PROTOCOL_VERSION = 2;
+
+export interface FrameInfo {
+  id: string;
+  parent: string | null;
+  /** Spin relative to the parent frame, in its axes (rad/s). */
+  angularVelocity: Vec3;
+  model: string | null;
+}
+
+export interface PlayerInfo {
+  frame: string;
+  height: number;
+  radius: number;
+  /** Eye position above the body centre, along up. */
+  eyeOffset: number;
+  facing: Vec3;
+}
 
 export interface HelloMessage {
   type: "hello";
   clientId: string;
   tickRate: number;
   protocolVersion: number;
+  playerId: string;
+  system: { name: string; frames: FrameInfo[] };
+  player: PlayerInfo;
+}
+
+export type CharacterMode = "walking" | "climbing" | "floating";
+
+export interface GravityInfo {
+  total: Vec3;
+  centrifugal: Vec3;
+  coriolis: Vec3;
+  gravitational: Vec3;
+}
+
+export interface EntityState {
+  id: string;
+  kind: "player" | "crate";
+  frame: string;
+  position: Vec3;
+  velocity: Vec3;
+  orientation: Quat;
+  // Players
+  up?: Vec3;
+  mode?: CharacterMode;
+  grounded?: boolean;
+  gravity?: GravityInfo;
+  // Crates
+  size?: Vec3;
+  /** Where the crate would have landed without Coriolis. */
+  plumb?: Vec3;
 }
 
 export interface SnapshotMessage {
   type: "snapshot";
   tick: number;
   time: number;
+  entities: EntityState[];
 }
 
 export interface PongMessage {
@@ -28,10 +79,70 @@ export interface PingMessage {
   clientTime: number;
 }
 
-export type ClientMessage = PingMessage;
+/** Player intent. Axes in [-1, 1]. Actions are one-shot: true once per press. */
+export interface InputMessage {
+  type: "input";
+  forward: number;
+  right: number;
+  up: number;
+  jump: boolean;
+  interact: boolean;
+  drop: boolean;
+  view: Vec3;
+}
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+export type ClientMessage = PingMessage | InputMessage;
+
+type Obj = Record<string, unknown>;
+const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isString = (v: unknown): v is string => typeof v === "string";
+const isTuple = (v: unknown, n: number): boolean => Array.isArray(v) && v.length === n && v.every(isNumber);
+const isVec3 = (v: unknown): v is Vec3 => isTuple(v, 3);
+const isQuat = (v: unknown): v is Quat => isTuple(v, 4);
+const MODES: readonly string[] = ["walking", "climbing", "floating"];
+
+function parseFrame(v: unknown): FrameInfo | null {
+  if (!isObject(v) || !isString(v.id) || !isVec3(v.angularVelocity)) return null;
+  return {
+    id: v.id,
+    parent: isString(v.parent) ? v.parent : null,
+    angularVelocity: v.angularVelocity,
+    model: isString(v.model) ? v.model : null,
+  };
+}
+
+function parsePlayerInfo(v: unknown): PlayerInfo | null {
+  if (!isObject(v)) return null;
+  const { frame, height, radius, eyeOffset, facing } = v;
+  return isString(frame) && isNumber(height) && isNumber(radius) && isNumber(eyeOffset) && isVec3(facing)
+    ? { frame, height, radius, eyeOffset, facing }
+    : null;
+}
+
+function parseGravity(v: unknown): GravityInfo | null {
+  if (!isObject(v)) return null;
+  const { total, centrifugal, coriolis, gravitational } = v;
+  return isVec3(total) && isVec3(centrifugal) && isVec3(coriolis) && isVec3(gravitational)
+    ? { total, centrifugal, coriolis, gravitational }
+    : null;
+}
+
+function parseEntity(v: unknown): EntityState | null {
+  if (!isObject(v)) return null;
+  const { id, kind, frame, position, velocity, orientation } = v;
+  if (!isString(id) || (kind !== "player" && kind !== "crate") || !isString(frame)) return null;
+  if (!isVec3(position) || !isVec3(velocity) || !isQuat(orientation)) return null;
+  const entity: EntityState = { id, kind, frame, position, velocity, orientation };
+  if (isVec3(v.up)) entity.up = v.up;
+  if (isString(v.mode) && MODES.includes(v.mode)) entity.mode = v.mode as CharacterMode;
+  if (typeof v.grounded === "boolean") entity.grounded = v.grounded;
+  const gravity = parseGravity(v.gravity);
+  if (gravity) entity.gravity = gravity;
+  if (isVec3(v.size)) entity.size = v.size;
+  if (isVec3(v.plumb)) entity.plumb = v.plumb;
+  return entity;
+}
 
 /** Parses and validates a server message. Returns null for anything malformed or unknown. */
 export function parseServerMessage(raw: string): ServerMessage | null {
@@ -44,14 +155,29 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (!isObject(data)) return null;
 
   switch (data.type) {
-    case "hello":
-      return typeof data.clientId === "string" && isNumber(data.tickRate) && isNumber(data.protocolVersion)
-        ? { type: "hello", clientId: data.clientId, tickRate: data.tickRate, protocolVersion: data.protocolVersion }
-        : null;
-    case "snapshot":
-      return isNumber(data.tick) && isNumber(data.time)
-        ? { type: "snapshot", tick: data.tick, time: data.time }
-        : null;
+    case "hello": {
+      const { clientId, tickRate, protocolVersion, playerId, system } = data;
+      const player = parsePlayerInfo(data.player);
+      if (!isString(clientId) || !isNumber(tickRate) || !isNumber(protocolVersion) || !isString(playerId)) return null;
+      if (!player || !isObject(system) || !isString(system.name) || !Array.isArray(system.frames)) return null;
+      const frames = system.frames.map(parseFrame);
+      if (frames.some((f) => f === null)) return null;
+      return {
+        type: "hello",
+        clientId,
+        tickRate,
+        protocolVersion,
+        playerId,
+        system: { name: system.name, frames: frames as FrameInfo[] },
+        player,
+      };
+    }
+    case "snapshot": {
+      if (!isNumber(data.tick) || !isNumber(data.time) || !Array.isArray(data.entities)) return null;
+      const entities = data.entities.map(parseEntity);
+      if (entities.some((e) => e === null)) return null;
+      return { type: "snapshot", tick: data.tick, time: data.time, entities: entities as EntityState[] };
+    }
     case "pong":
       return isNumber(data.clientTime) && isNumber(data.serverTime)
         ? { type: "pong", clientTime: data.clientTime, serverTime: data.serverTime }

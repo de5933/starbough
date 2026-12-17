@@ -19,11 +19,21 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The HUD shows connection state, server tick and round-trip time.
+Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radius, 1 g at the deck). Click to capture the mouse.
+
+| Key | Action |
+|---|---|
+| WASD, mouse | Walk and look |
+| Space / C | Jump (or thrust up / down when floating) |
+| E | Grab or let go of the spoke ladder; W/S climbs |
+| G | Drop a crate. A red disc marks the point straight "down"; the crate lands antispinward of it (Coriolis). |
+| V | First / third person |
+
+The HUD shows your distance from the spin axis, felt gravity (centrifugal vs ω²r) and the Coriolis term (vs 2ωv).
 
 ## Layout
 
 - `server/` – .NET solution (`Starbough.Simulation`, `Starbough.Server`, tests)
 - `client/` – Vite + Babylon.js client
-- `content/` – system definitions and `.glb` models
+- `content/` – system definitions and `.glb` models (`server/tools/Starbough.ContentTool` generates the placeholder ring)
 - `docs/` – design docs
