@@ -21,7 +21,7 @@ Server and client read the same file; behaviour comes from node names.
 
 Colliders and volumes are currently read as **oriented boxes**: the mesh's local bounds times the node's world transform. In Blender: add a cube, scale and rotate it in object mode, name it `Room-colonly`. Convex hulls and triangle meshes can come later.
 
-Coordinates are right-handed metres in the owning frame. Rotating frames spin about local +Z, so a ring's deck lies around the Z axis. Ships thrust along local +Y, so under thrust "down" is −Y and decks stack along Y.
+Coordinates are right-handed metres in the owning frame. The system frame's +Z is stellar north: seen from +Z, planets orbit clockwise. Rotating frames spin about local +Z, so a ring's deck lies around the Z axis. Ships thrust along local +Y, so under thrust "down" is −Y and decks stack along Y.
 
 ## Files
 

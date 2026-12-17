@@ -52,6 +52,8 @@ Confirmed in M1, using `BepuPhysics 2.5.0-beta.33` (the 2.5 line is the maintain
 
 ## Orbits
 
+The system frame's +Z is stellar north, the side from which the planets appear to orbit clockwise (their orbital angular momentum points along −Z). The client's axis gizmo shows the system's axes from the camera, so you can always find north.
+
 Patched conics. Bodies and Lagrange-point stations are on rails (Keplerian elements, position is a pure function of time). Ships fly analytic conics around the dominant body, patch at SOI boundaries, and integrate numerically only while burning. Time warp is allowed only when nothing burns.
 
 ## Rendering

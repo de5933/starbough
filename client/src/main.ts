@@ -3,6 +3,7 @@ import { Controls } from "./input/controls";
 import { add, conjugate, length, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
+import { AxisGizmo } from "./scene/axes";
 import { WorldView } from "./scene/world";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
 import { SnapshotBuffer, type WorldSample } from "./world/interpolation";
@@ -11,6 +12,7 @@ import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp,
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const hud = document.getElementById("hud") as HTMLDivElement;
 const prompt = document.getElementById("prompt") as HTMLDivElement;
+const axes = new AxisGizmo(document.getElementById("axes") as HTMLCanvasElement);
 
 // Logarithmic depth is needed at system scale (M3); enable on materials then.
 const engine = new Engine(canvas, true);
@@ -147,7 +149,9 @@ engine.runRenderLoop(() => {
     const zoom = controls.zoom;
     const thirdPerson = zoom > 0;
     const camera = thirdPerson ? add(add(eye, scale(view, -zoom)), scale(cameraUp, 0.15 * zoom)) : eye;
-    world.setCamera(camera, cameraRotation(view, cameraUp));
+    const rotation = cameraRotation(view, cameraUp);
+    world.setCamera(camera, rotation);
+    axes.draw(here.orientation, rotation); // the system's axes as you see them; +Z is stellar north
     const relative = new Map<string, Pose>();
     for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
     world.setFramePoses(relative);

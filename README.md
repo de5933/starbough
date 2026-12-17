@@ -38,6 +38,8 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 
 Ctrl+W and similar browser shortcuts can't be captured by the page; avoid them while holding Ctrl.
 
+The gizmo in the top right shows the star system's axes as you are facing them, in Blender's colours (X red, Y green, Z blue); +Z is stellar north, the side from which the planets appear to orbit clockwise. Labelled discs are the positive ends, faint rings the negative ends.
+
 The HUD shows the frame you're in, felt gravity split into terms (thrust, centrifugal vs ω²r, Coriolis vs 2ωv, Euler) and, on the ring, your distance from the spin axis.
 
 ## Layout

@@ -15,6 +15,7 @@
       }
       #hud { top: 8px; left: 8px; }
       #help { bottom: 8px; left: 8px; }
+      #axes { position: fixed; top: 8px; right: 8px; pointer-events: none; }
       #prompt {
         position: fixed; left: 50%; top: 54%; transform: translateX(-50%);
         font: 14px/1.4 ui-monospace, monospace; color: #ffd36a; text-shadow: 0 0 4px #000;
@@ -29,6 +30,7 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud" class="panel">connecting…</div>
+    <canvas id="axes" title="Star system axes: X red, Y green, Z blue (stellar north)"></canvas>
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="help" class="panel">Click to capture the mouse (Esc releases it)
