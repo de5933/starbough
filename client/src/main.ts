@@ -9,7 +9,6 @@ import { applyLook, cameraRotation, headingOf, reorientView, transportView } fro
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const hud = document.getElementById("hud") as HTMLDivElement;
-const help = document.getElementById("help") as HTMLDivElement;
 const prompt = document.getElementById("prompt") as HTMLDivElement;
 
 // Logarithmic depth is needed at system scale (M3); enable on materials then.
@@ -105,7 +104,6 @@ engine.runRenderLoop(() => {
   }
 
   hud.textContent = hudText(self, entities);
-  help.style.display = controls.locked ? "none" : "block";
   const hint =
     self?.mode === "climbing"
       ? "W / S climb · E or Space let go"
