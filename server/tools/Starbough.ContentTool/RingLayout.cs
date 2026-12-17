@@ -120,7 +120,7 @@ public static class RingLayout
         // Ladder from the deck floor to inside the hub, against the spinward wall: climbing toward the
         // hub, Coriolis pushes you spinward, into the ladder.
         var ladderOuter = p.DeckRadius;
-        var ladderInner = p.HubRadius - 1;
+        var ladderInner = p.HubRadius - 1.5f;
         var ladderCentre = (ladderOuter + ladderInner) / 2;
         var ladderLen = ladderOuter - ladderInner;
         var railT = shaftWidth / 2 - 0.12f;

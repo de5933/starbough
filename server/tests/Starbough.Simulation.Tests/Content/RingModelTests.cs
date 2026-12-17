@@ -33,7 +33,7 @@ public class RingModelTests
         var radial = new Vector3d(ladder.Centre.X, ladder.Centre.Y, 0).Normalized();
         Assert.Equal(-1, Vector3d.Dot(ladder.AxisY, radial), 6);
         Assert.True(ladder.Contains(radial * 99.5), "ladder reaches the deck");
-        Assert.True(ladder.Contains(radial * 11.5), "ladder reaches into the hub");
+        Assert.True(ladder.Contains(radial * 11), "ladder reaches into the hub");
     }
 
     [Fact]

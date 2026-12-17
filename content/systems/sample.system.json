@@ -1,5 +1,5 @@
 {
-  "$comment": "Placeholder system definition. Schema is an open question (JSON vs YAML); see docs/architecture.md. Units: metres, seconds, kilograms.",
+  "$comment": "Sample system for M1. Schema: Starbough.Simulation/Content/SystemDefinition.cs. Units: metres, seconds, kilograms. Vectors are [x, y, z] in the parent frame's axes; orientations are [x, y, z, w].",
   "name": "Sample System",
   "frames": [
     {
@@ -7,11 +7,20 @@
       "kind": "inertial"
     },
     {
-      "id": "test-ring",
+      "id": "station",
       "parent": "system",
+      "kind": "fixed",
+      "position": [0, 0, 0]
+    },
+    {
+      "$comment": "100 m deck radius; ω = √(g / r) gives 1 g at the deck (about 3 rpm).",
+      "id": "ring",
+      "parent": "station",
       "kind": "rotating",
-      "angularVelocity": [0, 0, 0.2],
-      "model": "models/test-deck.glb"
+      "angularVelocity": [0, 0, 0.31321],
+      "model": "models/ring.glb",
+      "walkable": true
     }
-  ]
+  ],
+  "spawn": { "frame": "ring", "marker": "Spawn" }
 }

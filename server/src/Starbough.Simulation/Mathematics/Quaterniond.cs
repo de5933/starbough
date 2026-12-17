@@ -47,6 +47,27 @@ public readonly record struct Quaterniond(double X, double Y, double Z, double W
         return new Quaterniond(c.X, c.Y, c.Z, 1 + dot).Normalized();
     }
 
+    /// <summary>Spherical interpolation from <paramref name="a"/> (t = 0) to <paramref name="b"/> (t = 1).</summary>
+    public static Quaterniond Slerp(Quaterniond a, Quaterniond b, double t)
+    {
+        var dot = a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
+        if (dot < 0)
+        {
+            b = new Quaterniond(-b.X, -b.Y, -b.Z, -b.W);
+            dot = -dot;
+        }
+
+        if (dot > 0.9995)
+        {
+            return new Quaterniond(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t, a.W + (b.W - a.W) * t).Normalized();
+        }
+
+        var theta = Math.Acos(dot);
+        var sa = Math.Sin((1 - t) * theta) / Math.Sin(theta);
+        var sb = Math.Sin(t * theta) / Math.Sin(theta);
+        return new Quaterniond(a.X * sa + b.X * sb, a.Y * sa + b.Y * sb, a.Z * sa + b.Z * sb, a.W * sa + b.W * sb);
+    }
+
     public Quaterniond Normalized()
     {
         var l = Math.Sqrt(LengthSquared);
