@@ -1,10 +1,12 @@
-import { parseServerMessage, serializeClientMessage, type ClientMessage, type ServerMessage } from "./protocol";
+import { incompatibleServerVersion, parseServerMessage, serializeClientMessage, type ClientMessage, type ServerMessage } from "./protocol";
 
 export type ConnectionState = "connecting" | "open" | "closed";
 
 export interface ConnectionEvents {
   onMessage(message: ServerMessage): void;
   onStateChange(state: ConnectionState): void;
+  /** A hello arrived from a server speaking another protocol version. */
+  onIncompatibleServer?(serverVersion: number): void;
 }
 
 /**
@@ -41,7 +43,12 @@ export class ServerConnection {
     socket.onmessage = (event) => {
       if (typeof event.data !== "string") return;
       const message = parseServerMessage(event.data);
-      if (message) this.events.onMessage(message);
+      if (message) {
+        this.events.onMessage(message);
+        return;
+      }
+      const version = incompatibleServerVersion(event.data);
+      if (version !== null) this.events.onIncompatibleServer?.(version);
     };
     socket.onclose = () => {
       this.socket = null;

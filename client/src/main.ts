@@ -2,7 +2,7 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Controls } from "./input/controls";
 import { add, length, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
-import type { EntityState, HelloMessage, ServerMessage } from "./net/protocol";
+import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { WorldView } from "./scene/world";
 import { SnapshotBuffer } from "./world/interpolation";
 import { applyLook, cameraRotation, headingOf, reorientView, transportView } from "./world/look";
@@ -20,6 +20,7 @@ const snapshots = new SnapshotBuffer();
 let state: ConnectionState = "connecting";
 let hello: HelloMessage | null = null;
 let rttMs = Number.NaN;
+let problem = "";
 let modelLoaded = "";
 let thirdPerson = false;
 let view: Vec3 = [0, 0, -1];
@@ -31,9 +32,16 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
   onStateChange(next) {
     state = next;
   },
+  onIncompatibleServer(version) {
+    problem =
+      `The server speaks protocol v${version}, this client needs v${PROTOCOL_VERSION}.\n` +
+      "An older server is probably still running on port 5080: stop it, then start\n" +
+      "this branch's server (cd server && dotnet run --project src/Starbough.Server).";
+  },
   onMessage(message: ServerMessage) {
     switch (message.type) {
       case "hello":
+        problem = "";
         hello = message;
         view = message.player.facing;
         lastUp = null;
@@ -107,7 +115,10 @@ function hudText(self: EntityState | undefined, entities: EntityState[]): string
   const lines = [
     `server  ${state}   rtt ${Number.isNaN(rttMs) ? "-" : rttMs.toFixed(1) + " ms"}   fps ${engine.getFps().toFixed(0)}`,
   ];
-  if (!hello || !self?.gravity) return lines.join("\n");
+  if (problem) return [...lines, "", "⚠ " + problem].join("\n");
+  if (state !== "open") return [...lines, "", `Waiting for the server at ${ServerConnection.defaultUrl(window.location)} …`].join("\n");
+  if (!hello) return [...lines, "", "Connected; waiting for the server's hello …"].join("\n");
+  if (!self?.gravity) return [...lines, "", "Waiting for your player to spawn …"].join("\n");
 
   const spin = length(frameSpin(hello, self.frame));
   const axisDistance = Math.hypot(self.position[0], self.position[1]);

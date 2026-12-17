@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseServerMessage, serializeClientMessage } from "./protocol";
+import { incompatibleServerVersion, parseServerMessage, serializeClientMessage } from "./protocol";
 
 const hello = {
   type: "hello",
@@ -81,5 +81,13 @@ describe("serializeClientMessage", () => {
       view: [0, 0, -1] as const,
     };
     expect(JSON.parse(serializeClientMessage(input))).toEqual(input);
+  });
+});
+
+describe("incompatibleServerVersion", () => {
+  it("spots a hello from an older server", () => {
+    expect(incompatibleServerVersion('{"type":"hello","clientId":"a","tickRate":60,"protocolVersion":1}')).toBe(1);
+    expect(incompatibleServerVersion(JSON.stringify(hello))).toBeNull();
+    expect(incompatibleServerVersion('{"type":"snapshot"}')).toBeNull();
   });
 });

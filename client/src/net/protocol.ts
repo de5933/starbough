@@ -187,6 +187,21 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   }
 }
 
+/**
+ * If <paramref name="raw"/> is a hello from a server speaking another protocol version, returns that
+ * version (or 0 when it has none). Lets the client say "restart the server" instead of showing nothing.
+ */
+export function incompatibleServerVersion(raw: string): number | null {
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!isObject(data) || data.type !== "hello") return null;
+    const version = isNumber(data.protocolVersion) ? data.protocolVersion : 0;
+    return version === PROTOCOL_VERSION ? null : version;
+  } catch {
+    return null;
+  }
+}
+
 export function serializeClientMessage(message: ClientMessage): string {
   return JSON.stringify(message);
 }
