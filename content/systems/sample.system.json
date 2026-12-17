@@ -1,0 +1,17 @@
+{
+  "$comment": "Placeholder system definition. Schema is an open question (JSON vs YAML); see docs/architecture.md. Units: metres, seconds, kilograms.",
+  "name": "Sample System",
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "id": "test-ring",
+      "parent": "system",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.2],
+      "model": "models/test-deck.glb"
+    }
+  ]
+}
