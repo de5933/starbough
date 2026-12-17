@@ -5,7 +5,7 @@ import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { WorldView } from "./scene/world";
 import { SnapshotBuffer } from "./world/interpolation";
-import { applyLook, cameraRotation, headingOf, reorientView, transportView } from "./world/look";
+import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp, transportView } from "./world/look";
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const hud = document.getElementById("hud") as HTMLDivElement;
@@ -25,6 +25,12 @@ let modelLoaded = "";
 let thirdPerson = false;
 let view: Vec3 = [0, 0, -1];
 let lastUp: Vec3 | null = null;
+/** Camera up. Equals gravity's up (plus any roll) when walking; free when floating. */
+let cameraUp: Vec3 = [0, 1, 0];
+/** Roll away from gravity's up while walking or climbing (radians); springs back when Q/E are released. */
+let walkRoll = 0;
+let lastFrame = performance.now() / 1000;
+const ROLL_RATE = 1.2; // rad/s
 
 const now = () => performance.now() / 1000;
 
@@ -79,7 +85,16 @@ function sendInput(): void {
   if (!hello) return;
   const axes = controls.axes();
   const actions = controls.takeActions();
-  connection.send({ type: "input", ...axes, jump: actions.jump, interact: actions.interact, drop: actions.drop, view });
+  connection.send({
+    type: "input",
+    ...axes,
+    jump: actions.jump,
+    interact: actions.interact,
+    drop: actions.drop,
+    view,
+    viewUp: cameraUp,
+    thrust: controls.thrust,
+  });
 }
 setInterval(sendInput, 1000 / 30);
 
@@ -90,26 +105,35 @@ engine.runRenderLoop(() => {
   const entities = snapshots.sample(now());
   const self = hello ? entities.find((e) => e.id === hello!.playerId) : undefined;
 
+  const t = now();
+  const dt = Math.min(0.1, t - lastFrame);
+  lastFrame = t;
+
   if (hello && self?.up) {
     const up = self.up;
     const look = controls.takeLook();
-    view = lastUp ? applyLook(transportView(view, lastUp, up), up, look.yaw, look.pitch) : reorientView(view, up);
+    const roll = controls.roll() * ROLL_RATE * dt;
+    if (self.mode === "floating" && lastUp) {
+      // Zero g: the camera is free in all three axes, and the server takes our up as the body's.
+      [view, cameraUp] = freeLook(view, cameraUp, look.yaw, look.pitch, roll);
+      walkRoll = 0;
+    } else {
+      view = lastUp ? applyLook(transportView(view, lastUp, up), up, look.yaw, look.pitch) : reorientView(view, up);
+      walkRoll = roll !== 0 ? Math.max(-1.2, Math.min(1.2, walkRoll + roll)) : walkRoll * Math.exp(-4 * dt);
+      cameraUp = rolledUp(view, up, walkRoll);
+    }
     lastUp = up;
 
     const eye = add(self.position, scale(up, hello.player.eyeOffset));
-    const camera = thirdPerson ? add(add(eye, scale(view, -4)), scale(up, 0.6)) : eye;
-    world.setCamera(camera, cameraRotation(view, up));
+    const camera = thirdPerson ? add(add(eye, scale(view, -4)), scale(cameraUp, 0.6)) : eye;
+    world.setCamera(camera, cameraRotation(view, cameraUp));
     world.setFrameSpin(frameSpin(hello, self.frame), snapshots.latest?.time ?? 0);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), hello.player.height, hello.player.radius);
   }
 
   hud.textContent = hudText(self, entities);
-  const hint =
-    self?.mode === "climbing"
-      ? "W / S climb · E or Space let go"
-      : self?.canClimb
-        ? "Press E to grab the ladder"
-        : "";
+  // The prompt shows exactly when the interact key does something (the server decides: in reach and facing).
+  const hint = self?.interaction ? `[F] ${self.interaction}` : "";
   prompt.textContent = hint;
   prompt.style.display = hint ? "block" : "none";
   world.scene.render();
@@ -139,6 +163,7 @@ function hudText(self: EntityState | undefined, entities: EntityState[]): string
     `  centrifugal ${fmt(length(g.centrifugal))}   ω²r ${fmt(spin * spin * axisDistance)}`,
     `  coriolis    ${fmt(length(g.coriolis))}   2ωv ${fmt(2 * spin * length(self.velocity))}`,
     `speed   ${fmt(length(self.velocity))} m/s`,
+    `RCS     ${fmt(controls.thrust)} m/s²  (wheel to change)`,
     `crates  ${entities.filter((e) => e.kind === "crate").length}`,
   );
   return lines.join("\n");

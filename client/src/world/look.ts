@@ -61,3 +61,24 @@ export function headingOf(view: Vec3, up: Vec3): Vec3 {
   const h = normalize(projectOnPlane(view, up));
   return h[0] === 0 && h[1] === 0 && h[2] === 0 ? anyPerpendicular(up) : h;
 }
+
+/**
+ * Six-degree-of-freedom look for zero g: yaw about the camera's own up, pitch about its right (no clamp),
+ * roll about the view (positive = clockwise as seen by the player). Returns the new view and camera up.
+ */
+export function freeLook(view: Vec3, up: Vec3, yaw: number, pitch: number, roll: number): [Vec3, Vec3] {
+  let v = normalize(view);
+  let u = normalize(projectOnPlane(up, v));
+  if (u[0] === 0 && u[1] === 0 && u[2] === 0) u = anyPerpendicular(v);
+  v = rotateAbout(v, u, -yaw);
+  const right = normalize(cross(v, u));
+  v = normalize(rotateAbout(v, right, -pitch));
+  u = normalize(rotateAbout(u, right, -pitch));
+  u = normalize(rotateAbout(u, v, roll));
+  return [v, u];
+}
+
+/** Camera up for walking: gravity's up, rolled by <paramref name="roll"/> radians about the view. */
+export function rolledUp(view: Vec3, up: Vec3, roll: number): Vec3 {
+  return normalize(rotateAbout(up, normalize(view), roll));
+}

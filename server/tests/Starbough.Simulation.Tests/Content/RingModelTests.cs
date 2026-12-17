@@ -30,10 +30,11 @@ public class RingModelTests
     public void Ladder_climbs_toward_the_axis_from_deck_to_hub()
     {
         var ladder = Layout.Ladders[0];
-        var radial = new Vector3d(ladder.Centre.X, ladder.Centre.Y, 0).Normalized();
-        Assert.Equal(-1, Vector3d.Dot(ladder.AxisY, radial), 6);
-        Assert.True(ladder.Contains(radial * 99.5), "ladder reaches the deck");
-        Assert.True(ladder.Contains(radial * 11), "ladder reaches into the hub");
+        var outward = -ladder.AxisY;
+        TestMath.Close(Vector3d.UnitY, outward, 1e-6); // spoke at 90°
+        Vector3d OnClimbLine(double radius) => ladder.Centre + outward * (radius - Vector3d.Dot(ladder.Centre, outward));
+        Assert.True(ladder.Contains(OnClimbLine(99.5)), "ladder reaches the deck");
+        Assert.True(ladder.Contains(OnClimbLine(11)), "ladder reaches into the hub");
     }
 
     [Fact]

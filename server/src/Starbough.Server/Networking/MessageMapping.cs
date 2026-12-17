@@ -22,7 +22,7 @@ public static class MessageMapping
         Up: e.Player is { } p ? Wire(p.Up) : null,
         Mode: e.Player?.Mode.ToString().ToLowerInvariant(),
         Grounded: e.Player?.Grounded,
-        CanClimb: e.Player?.CanClimb,
+        Interaction: e.Player?.Interaction,
         Gravity: e.Player is { } pl ? ToMessage(pl.Gravity) : null,
         Size: e.Crate is { } c ? Wire(c.Size) : null,
         Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb) : null);
@@ -34,7 +34,9 @@ public static class MessageMapping
     public static CharacterInput ToInput(InputMessage m)
     {
         static double Axis(double v) => double.IsFinite(v) ? Math.Clamp(v, -1, 1) : 0;
-        var view = m.View is { Length: 3 } v && v.All(double.IsFinite) ? new Vector3d(v[0], v[1], v[2]).Normalized() : Vector3d.Zero;
-        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, view);
+        static Vector3d Direction(double[]? v) =>
+            v is { Length: 3 } && v.All(double.IsFinite) ? new Vector3d(v[0], v[1], v[2]).Normalized() : Vector3d.Zero;
+        var thrust = double.IsFinite(m.Thrust) ? Math.Max(0, m.Thrust) : 0;
+        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust);
     }
 }

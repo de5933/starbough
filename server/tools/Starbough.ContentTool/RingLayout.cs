@@ -135,9 +135,9 @@ public static class RingLayout
             boxes.Add(Box($"LadderRung.{rung++:000}", "Ladder", spoke, r, 0, railT, new Vector3(0.04f, 0.04f, 0.6f)));
         }
 
-        // Climbable volume. Climb direction is the node's local +Y (toward the hub). On the deck it reaches
-        // a little past the ladder on both sides, so you can grab it from wherever you stand next to it.
-        boxes.Add(Box("Spoke-ladder", "Ladder", spoke, ladderCentre, 0, 0, new Vector3(shaftWidth + 1.2f, ladderLen, shaftDepth)));
+        // Climbable volume. Climb along local +Y (toward the hub); the centre line is where you hang,
+        // 0.4 m in front of the rungs, which lie along local +X. It reaches 2 m either side of that line.
+        boxes.Add(Box("Spoke-ladder", "Ladder", spoke, ladderCentre, 0, railT - 0.4f, new Vector3(4, ladderLen, shaftDepth)));
 
         // Spawn on the deck floor, facing (local -Z) spinward toward the spoke.
         var spawnA = Deg(p.SpawnAngleDegrees);

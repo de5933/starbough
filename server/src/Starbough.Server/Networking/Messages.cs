@@ -36,7 +36,7 @@ public sealed record SnapshotMessage(long Tick, double Time, IReadOnlyList<Entit
 
 /// <summary>
 /// One entity. Players carry <see cref="Up"/>, <see cref="Mode"/> (walking, climbing, floating),
-/// <see cref="Grounded"/>, <see cref="CanClimb"/> (a ladder is in reach) and <see cref="Gravity"/>; crates carry <see cref="Size"/> and <see cref="Plumb"/>
+/// <see cref="Grounded"/>, <see cref="Interaction"/> (what the interact key would do now, e.g. "Climb ladder") and <see cref="Gravity"/>; crates carry <see cref="Size"/> and <see cref="Plumb"/>
 /// (where they would have landed without Coriolis).
 /// </summary>
 public sealed record EntityMessage(
@@ -49,7 +49,7 @@ public sealed record EntityMessage(
     double[]? Up = null,
     string? Mode = null,
     bool? Grounded = null,
-    bool? CanClimb = null,
+    string? Interaction = null,
     GravityMessage? Gravity = null,
     double[]? Size = null,
     double[]? Plumb = null);
@@ -68,8 +68,10 @@ public abstract record ClientMessage;
 public sealed record PingMessage(double ClientTime) : ClientMessage;
 
 /// <summary>
-/// Player intent. Axes in [-1, 1]; <c>up</c> is jump/crouch or climb. Actions (jump, interact, drop) are
-/// one-shot: send true once per press. <c>view</c> is the look direction in the player's frame.
+/// Player intent. Axes in [-1, 1]; <c>up</c> fires the RCS thrusters along up (or climbs on a ladder).
+/// Actions (jump, interact, drop) are one-shot: send true once per press. <c>view</c> is the look
+/// direction and <c>viewUp</c> the camera's up, in the player's frame. <c>thrust</c> is the RCS
+/// strength in m/s² (the server clamps it).
 /// </summary>
 public sealed record InputMessage(
     double Forward,
@@ -78,7 +80,9 @@ public sealed record InputMessage(
     bool Jump,
     bool Interact,
     bool Drop,
-    double[] View) : ClientMessage;
+    double[] View,
+    double[]? ViewUp = null,
+    double Thrust = 0) : ClientMessage;
 
 public static class Protocol
 {

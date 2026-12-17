@@ -2,7 +2,12 @@ using Starbough.Simulation.Mathematics;
 
 namespace Starbough.Simulation.Characters;
 
-/// <summary>Player intent for one tick. Axes are in [-1, 1]; <see cref="View"/> is the look direction in the player's frame.</summary>
+/// <summary>
+/// Player intent for one tick. Axes are in [-1, 1]; <see cref="Up"/> drives the RCS thrusters along up.
+/// <see cref="View"/> is the look direction and <see cref="ViewUp"/> the camera's up (it differs from
+/// gravity's up only when the player has rolled while floating), both in the player's frame.
+/// <see cref="Thrust"/> is the RCS strength in m/s², clamped to <see cref="CharacterSettings.MaxThrust"/>.
+/// </summary>
 public readonly record struct CharacterInput(
     double Forward,
     double Right,
@@ -10,9 +15,11 @@ public readonly record struct CharacterInput(
     bool Jump,
     bool Interact,
     bool Drop,
-    Vector3d View)
+    Vector3d View,
+    Vector3d ViewUp = default,
+    double Thrust = 0)
 {
-    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero);
+    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0);
 
     /// <summary>Keeps the newest axes and view, but never loses a one-shot action that has not been consumed yet.</summary>
     public CharacterInput MergeNewer(CharacterInput newer) => newer with
@@ -33,7 +40,7 @@ public enum CharacterMode
     /// <summary>Holding a ladder: moves along it, gravity held by the ladder.</summary>
     Climbing,
 
-    /// <summary>Gravity too weak to walk: drift, with a small suit thruster.</summary>
+    /// <summary>Gravity too weak to walk: drift, steer with the RCS thrusters, roll freely.</summary>
     Floating,
 }
 
@@ -48,7 +55,8 @@ public sealed record CharacterSettings
     public double AirAcceleration { get; init; } = 3;
     public double JumpSpeed { get; init; } = 3.2;
     public double ClimbSpeed { get; init; } = 2;
-    public double FloatThrust { get; init; } = 1.5;
+    /// <summary>Upper limit on RCS thrust (m/s²): about 2 g, enough to climb off the deck.</summary>
+    public double MaxThrust { get; init; } = 20;
     public double FloatThreshold { get; init; } = 1.0;
     public double UpTurnRate { get; init; } = 2.5;
 
@@ -79,6 +87,54 @@ public static class CharacterMotor
         }
 
         return Quaterniond.Slerp(Quaterniond.Identity, Quaterniond.FromTo(a, b), maxAngle / angle).Rotate(a).Normalized();
+    }
+
+    /// <summary>
+    /// RCS acceleration for this tick: along up from the up axis, and also forward/right when floating
+    /// (on the ground those axes walk instead). Strength is the player's thrust setting.
+    /// </summary>
+    public static Vector3d Rcs(CharacterInput input, Vector3d view, Vector3d up, bool floating, CharacterSettings s)
+    {
+        var strength = double.IsFinite(input.Thrust) ? Math.Clamp(input.Thrust, 0, s.MaxThrust) : 0;
+        var direction = up * input.Up;
+        if (floating)
+        {
+            var right = Vector3d.Cross(view, up).Normalized();
+            direction += view * input.Forward + right * input.Right;
+        }
+
+        if (direction.Length > 1)
+        {
+            direction = direction.Normalized();
+        }
+
+        return direction * strength;
+    }
+
+    /// <summary>Unit vector of <paramref name="viewUp"/> made perpendicular to <paramref name="view"/>, or null if unusable.</summary>
+    public static Vector3d? CameraUp(Vector3d view, Vector3d viewUp)
+    {
+        var u = (viewUp - view * Vector3d.Dot(viewUp, view)).Normalized();
+        return u == Vector3d.Zero ? null : u;
+    }
+
+    /// <summary>
+    /// Whether a player at <paramref name="eye"/> looking along <paramref name="view"/> is facing the ladder:
+    /// its rungs lie 0.4 m along the volume's local +X from its centre line. Facing means the rungs are
+    /// within about 60° of the view, measured on the floor plane, or the player is right at them.
+    /// </summary>
+    public static bool FacesLadder(Vector3d eye, Vector3d view, Vector3d up, Content.OrientedBox ladder)
+    {
+        var rungs = ladder.Centre + ladder.AxisX * 0.4;
+        var offset = rungs - eye;
+        var toward = Horizontal(offset - ladder.AxisY * Vector3d.Dot(offset, ladder.AxisY), up);
+        if (toward.Length < 0.25)
+        {
+            return true;
+        }
+
+        var heading = Horizontal(view, up).Normalized();
+        return Vector3d.Dot(heading, toward.Normalized()) > 0.5;
     }
 
     /// <summary>Removes the component of <paramref name="v"/> along unit vector <paramref name="up"/>.</summary>

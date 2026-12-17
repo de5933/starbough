@@ -74,7 +74,7 @@ public class GameWorldTests
         // Stand at the foot of the ladder (spoke at 90°: +y).
         world.AddPlayer("p", new Vector3d(0, DeckRadius - 0.92, 0));
         Run(world, 0.5);
-        world.SetInput("p", new CharacterInput(0, 0, 0, false, true, false, new Vector3d(1, 0, 0)));
+        world.SetInput("p", new CharacterInput(0, 0, 0, false, true, false, new Vector3d(-1, 0, 0)));
         Run(world, 0.1);
         Assert.Equal(CharacterMode.Climbing, State(world, "p").Player!.Mode);
 
@@ -87,7 +87,7 @@ public class GameWorldTests
                 samples.Add((AxisDistance(s.Position), s.Player.Gravity.Static.Length, s.Player.Gravity.Coriolis.Length));
             }
 
-            world.SetInput("p", new CharacterInput(1, 0, 0, false, false, false, new Vector3d(1, 0, 0)));
+            world.SetInput("p", new CharacterInput(1, 0, 0, false, false, false, new Vector3d(-1, 0, 0)));
         });
 
         Assert.True(samples.Min(x => x.R) < 12, $"should reach the hub, got to r = {samples.Min(x => x.R):F1}");
@@ -106,22 +106,77 @@ public class GameWorldTests
         Assert.True(top.Player.Gravity.Static.Length < 0.15 * 9.81, "hub gravity is a fraction of a g");
     }
 
+    // Spoke at 90°: the climbing line is at x = -1.06, the rungs at x = -1.46 (spinward is -x).
     [Theory]
-    [InlineData(0.0)]   // shaft centre
-    [InlineData(-1.0)]  // just antispinward of the rungs
-    [InlineData(-1.9)]  // spinward side, past the rungs
-    public void Player_standing_next_to_the_ladder_is_offered_it_and_can_grab_it(double x)
+    [InlineData(-0.2, -1.0)] // in front of the ladder, facing the rungs
+    [InlineData(-2.5, 1.0)]  // behind the rungs, facing back toward them
+    public void Player_facing_the_ladder_in_reach_is_offered_it_and_can_grab_it(double x, double viewX)
     {
         using var world = CreateWorld();
+        var view = new Vector3d(viewX, 0, 0);
         world.AddPlayer("p", new Vector3d(x, DeckRadius - 0.92, 0));
-        Run(world, 0.3);
-        Assert.True(State(world, "p").Player!.CanClimb);
+        Run(world, 0.3, () => world.SetInput("p", CharacterInput.None with { View = view }));
+        Assert.Equal("Climb ladder", State(world, "p").Player!.Interaction);
 
-        world.SetInput("p", CharacterInput.None with { Interact = true, View = new Vector3d(-1, 0, 0) });
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = view });
         Run(world, 0.1);
         var s = State(world, "p");
         Assert.Equal(CharacterMode.Climbing, s.Player!.Mode);
-        Assert.False(s.Player.CanClimb);
+        Assert.Equal("Let go of ladder", s.Player.Interaction);
+    }
+
+    [Fact]
+    public void Player_in_reach_but_facing_away_is_not_offered_the_ladder_and_cannot_grab_it()
+    {
+        using var world = CreateWorld();
+        var away = new Vector3d(1, 0, 0);
+        world.AddPlayer("p", new Vector3d(-0.2, DeckRadius - 0.92, 0));
+        Run(world, 0.3, () => world.SetInput("p", CharacterInput.None with { View = away }));
+        Assert.Null(State(world, "p").Player!.Interaction);
+
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = away });
+        Run(world, 0.1);
+        Assert.Equal(CharacterMode.Walking, State(world, "p").Player!.Mode);
+    }
+
+    [Theory]
+    [InlineData(5.0, false)]  // below the deck's ~9.7 m/s²: stays down
+    [InlineData(15.0, true)]  // above it: lifts off
+    public void Rcs_up_thrust_lifts_the_player_only_when_stronger_than_spin_gravity(double thrust, bool lifts)
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.5);
+        var start = AxisDistance(State(world, "p").Position);
+
+        Run(world, 1, () => world.SetInput("p", CharacterInput.None with { Up = 1, Thrust = thrust, View = world.SpawnPoint.Forward }));
+
+        var risen = start - AxisDistance(State(world, "p").Position);
+        if (lifts)
+        {
+            Assert.True(risen > 1, $"should have lifted off, rose {risen:F2} m");
+        }
+        else
+        {
+            Assert.InRange(risen, -0.02, 0.02);
+            Assert.True(State(world, "p").Player!.Grounded);
+        }
+    }
+
+    [Fact]
+    public void Floating_player_rolls_with_the_camera()
+    {
+        using var world = CreateWorld();
+        // Near the axis inside the hub: about 0.3 m/s², too weak to walk.
+        world.AddPlayer("p", new Vector3d(0, 3, 0));
+        Run(world, 0.2);
+        Assert.Equal(CharacterMode.Floating, State(world, "p").Player!.Mode);
+
+        var view = new Vector3d(0, 0, 1);
+        var rolled = new Vector3d(1, 0, 0); // camera up rolled 90° from the radial "up"
+        Run(world, 0.2, () => world.SetInput("p", CharacterInput.None with { View = view, ViewUp = rolled }));
+
+        TestMath.Close(rolled, State(world, "p").Player!.Up, 1e-9);
     }
 
     [Fact]
@@ -130,7 +185,7 @@ public class GameWorldTests
         using var world = CreateWorld();
         world.AddPlayer("p");
         Run(world, 0.3);
-        Assert.False(State(world, "p").Player!.CanClimb);
+        Assert.Null(State(world, "p").Player!.Interaction);
     }
 
     [Fact]

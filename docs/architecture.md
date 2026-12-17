@@ -38,7 +38,7 @@ Confirmed in M1, using `BepuPhysics 2.5.0-beta.33` (the 2.5 line is the maintain
 
 - One Bepu `Simulation` per walkable frame, in that frame's local coordinates (`Physics/FramePhysicsSpace`).
 - Per-body gravity works: the pose-integrator callback evaluates the frame's `GravityField` at each body's own position and velocity every substep, so Coriolis is included. A free fall at 60 Hz with 4 substeps lands within 3% of the analytic deflection; a crate dropped on the deck lands antispinward as predicted.
-- Bepu has no built-in character controller (its demo one is sample code). M1 uses a small custom one (`Characters/CharacterMotor` + `World/GameWorld`): a frictionless capsule with locked rotation, oriented to "up" each tick, velocity-driven walking, a ray cast for ground, ladder and zero-g modes. Up follows −(static apparent gravity) at a bounded turn rate.
+- Bepu has no built-in character controller (its demo one is sample code). M1 uses a small custom one (`Characters/CharacterMotor` + `World/GameWorld`): a frictionless capsule with locked rotation, oriented to "up" each tick, velocity-driven walking, a ray cast for ground, ladder and zero-g modes, and RCS thrust (player-set strength, clamped server-side). Up follows −(static apparent gravity) at a bounded turn rate; when floating it follows the client's rolled camera up instead. The server reports what the interact key would do (`interaction`), so the on-screen prompt and the key always agree.
 - Caveat: decks built from flat box segments have a slight crown in each segment, so spheres roll; boxes and capsules are fine.
 
 ## Orbits

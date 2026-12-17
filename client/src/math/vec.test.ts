@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cross, dot, quatFromBasis, rotate, rotateAbout, slerp, type Vec3 } from "./vec";
-import { applyLook, cameraRotation, transportView } from "../world/look";
+import { applyLook, cameraRotation, freeLook, transportView } from "../world/look";
 
 const close = (a: readonly number[], b: readonly number[], eps = 1e-9) =>
   a.forEach((v, i) => expect(v).toBeCloseTo(b[i], -Math.log10(eps)));
@@ -54,5 +54,16 @@ describe("look", () => {
     const carried = transportView(view, up, up2);
     close(carried, rotateAbout(view, [0, 0, 1], angle));
     expect(dot(carried, up2)).toBeCloseTo(dot(view, up), 9);
+  });
+
+  it("free look rolls clockwise about the view and pitches without a clamp", () => {
+    const view: Vec3 = [0, 0, -1];
+    const camUp: Vec3 = [0, 1, 0];
+    const [v1, u1] = freeLook(view, camUp, 0, 0, Math.PI / 2);
+    close(v1, view);
+    close(u1, [1, 0, 0]); // looking down −Z, clockwise roll tips the top of the view to the right (+X)
+    const [v2, u2] = freeLook(view, camUp, 0, -Math.PI, 0); // pitch up a half turn: upside down
+    close(v2, [0, 0, 1]);
+    close(u2, [0, -1, 0]);
   });
 });

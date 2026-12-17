@@ -16,7 +16,7 @@
       #hud { top: 8px; left: 8px; }
       #help { bottom: 8px; left: 8px; }
       #prompt {
-        position: fixed; left: 50%; top: 58%; transform: translateX(-50%);
+        position: fixed; left: 50%; top: 54%; transform: translateX(-50%);
         font: 14px/1.4 ui-monospace, monospace; color: #ffd36a; text-shadow: 0 0 4px #000;
         pointer-events: none; display: none;
       }
@@ -32,11 +32,12 @@
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="help" class="panel">Click to capture the mouse (Esc releases it)
-WASD  walk            mouse  look
-Space jump / up       C      down (floating)
-E     grab / let go of the spoke ladder
-G     drop a crate (red disc marks straight down)
-V     first / third person</div>
+WASD   walk (thrust when floating)   mouse  look
+Space  jump                          Q / E  roll
+Shift  RCS up                        Ctrl   RCS down
+Wheel  RCS strength                  F      interact (see prompt)
+G      drop a crate (red disc marks straight down)
+V      first / third person</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

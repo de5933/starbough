@@ -27,7 +27,7 @@ const player = {
   up: [0, -1, 0],
   mode: "walking",
   grounded: true,
-  canClimb: false,
+  interaction: "Climb ladder",
   gravity: { total: [0, 9.72, 0], centrifugal: [0, 9.72, 0], coriolis: [0, 0, 0], gravitational: [0, 0, 0] },
 };
 
@@ -80,6 +80,8 @@ describe("serializeClientMessage", () => {
       interact: false,
       drop: false,
       view: [0, 0, -1] as const,
+      viewUp: [0, 1, 0] as const,
+      thrust: 2,
     };
     expect(JSON.parse(serializeClientMessage(input))).toEqual(input);
   });

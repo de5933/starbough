@@ -48,4 +48,16 @@ public class CharacterMotorTests
         Assert.Equal(1, merged.Forward);
         Assert.False(merged.WithoutActions().Jump);
     }
+
+    [Fact]
+    public void Rcs_thrust_is_clamped_and_only_steers_sideways_when_floating()
+    {
+        var input = CharacterInput.None with { Forward = 1, Up = 1, Thrust = 1000 };
+        var view = -Vector3d.UnitZ;
+        var walking = CharacterMotor.Rcs(input, view, Vector3d.UnitY, floating: false, Settings);
+        TestMath.Close(Vector3d.UnitY * Settings.MaxThrust, walking, 1e-12);
+
+        var floating = CharacterMotor.Rcs(input with { Thrust = 2 }, view, Vector3d.UnitY, floating: true, Settings);
+        TestMath.Close(new Vector3d(0, 1, -1).Normalized() * 2, floating, 1e-12);
+    }
 }

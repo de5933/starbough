@@ -52,8 +52,8 @@ export interface EntityState {
   up?: Vec3;
   mode?: CharacterMode;
   grounded?: boolean;
-  /** A ladder is in reach: interact (E) grabs it. */
-  canClimb?: boolean;
+  /** What the interact key would do right now, e.g. "Climb ladder". Absent when nothing. */
+  interaction?: string;
   gravity?: GravityInfo;
   // Crates
   size?: Vec3;
@@ -81,7 +81,11 @@ export interface PingMessage {
   clientTime: number;
 }
 
-/** Player intent. Axes in [-1, 1]. Actions are one-shot: true once per press. */
+/**
+ * Player intent. Axes in [-1, 1]; `up` fires the RCS thrusters (or climbs on a ladder).
+ * Actions are one-shot: true once per press. `viewUp` is the camera's up (it matters when rolled while
+ * floating); `thrust` is the RCS strength in m/s² (the server clamps it).
+ */
 export interface InputMessage {
   type: "input";
   forward: number;
@@ -91,6 +95,8 @@ export interface InputMessage {
   interact: boolean;
   drop: boolean;
   view: Vec3;
+  viewUp: Vec3;
+  thrust: number;
 }
 
 export type ClientMessage = PingMessage | InputMessage;
@@ -139,7 +145,7 @@ function parseEntity(v: unknown): EntityState | null {
   if (isVec3(v.up)) entity.up = v.up;
   if (isString(v.mode) && MODES.includes(v.mode)) entity.mode = v.mode as CharacterMode;
   if (typeof v.grounded === "boolean") entity.grounded = v.grounded;
-  if (typeof v.canClimb === "boolean") entity.canClimb = v.canClimb;
+  if (isString(v.interaction)) entity.interaction = v.interaction;
   const gravity = parseGravity(v.gravity);
   if (gravity) entity.gravity = gravity;
   if (isVec3(v.size)) entity.size = v.size;

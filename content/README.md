@@ -14,7 +14,7 @@ Server and client read the same file; behaviour comes from node names.
 | *(no suffix)* | Visual only |
 | `…-col` | Visual mesh that is also a static collider |
 | `…-colonly` | Invisible collision shell (usually a few boxes per room) |
-| `…-ladder` | Invisible climbable volume; climb along the node's local +Y |
+| `…-ladder` | Invisible climbable volume; climb along local +Y. Its centre line is where you hang; the rungs are 0.4 m along local +X, and you must face them to grab. |
 | empty node | Marker, e.g. `Spawn` (stand on its origin, up = local +Y, facing local −Z) |
 
 Colliders and volumes are currently read as **oriented boxes**: the mesh's local bounds times the node's world transform. In Blender: add a cube, scale and rotate it in object mode, name it `Room-colonly`. Convex hulls and triangle meshes can come later.

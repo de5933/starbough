@@ -123,7 +123,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.CanClimb, pl.Felt) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 
@@ -141,8 +141,15 @@ public sealed class GameWorld : IDisposable
         var felt = space.Field!.Evaluate(position, velocity);
         var weight = felt.Static;
 
-        // Up follows the local gravity, turning smoothly. In near-zero g, keep the last up.
-        if (weight.Length > 0.05)
+        var view = input.View == Vector3d.Zero ? SpawnPoint.Forward : input.View.Normalized();
+
+        // Up follows the local gravity, turning smoothly. Floating, there is no "down" worth the name:
+        // up is wherever the player has rolled the camera to.
+        if (player.Mode == CharacterMode.Floating && CharacterMotor.CameraUp(view, input.ViewUp) is { } cameraUp)
+        {
+            player.Up = cameraUp;
+        }
+        else if (weight.Length > 0.05)
         {
             player.Up = CharacterMotor.SteerUp(player.Up, -weight, s.UpTurnRate * dt);
         }
@@ -155,14 +162,14 @@ public sealed class GameWorld : IDisposable
         player.Grounded = hit is { } h && h.Distance <= footReach && Vector3d.Dot(h.Normal, up) > 0.6;
 
         var ladder = space.Layout.Ladders.Select(l => (OrientedBox?)l).FirstOrDefault(l => l!.Value.Contains(position));
-        if (input.Interact && player.Mode != CharacterMode.Climbing && ladder is not null)
+        var canGrab = ladder is { } l && CharacterMotor.FacesLadder(position + up * s.EyeOffset, view, up, l);
+        if (input.Interact && player.Mode != CharacterMode.Climbing && canGrab)
         {
             player.Mode = CharacterMode.Climbing;
             player.Ladder = ladder;
             input = input with { Interact = false };
         }
 
-        var view = input.View == Vector3d.Zero ? SpawnPoint.Forward : input.View.Normalized();
         var pushOff = Vector3d.Zero;
         if (player.Mode == CharacterMode.Climbing && (ladder is null || input.Jump || input.Interact))
         {
@@ -186,16 +193,10 @@ public sealed class GameWorld : IDisposable
             physics.SetGravityMode(player.Body, GravityMode.Full);
             player.Ladder = null;
             player.Mode = !player.Grounded && weight.Length < s.FloatThreshold ? CharacterMode.Floating : CharacterMode.Walking;
+            var rcs = CharacterMotor.Rcs(input, view, up, player.Mode == CharacterMode.Floating, s) * dt;
             if (player.Mode == CharacterMode.Floating)
             {
-                var right = Vector3d.Cross(view, up).Normalized();
-                var thrust = view * input.Forward + right * input.Right + up * input.Up;
-                if (thrust.Length > 1)
-                {
-                    thrust = thrust.Normalized();
-                }
-
-                newVelocity = velocity + pushOff + thrust * (s.FloatThrust * dt);
+                newVelocity = velocity + pushOff + rcs;
             }
             else
             {
@@ -205,11 +206,13 @@ public sealed class GameWorld : IDisposable
                 {
                     newVelocity += up * s.JumpSpeed;
                 }
+
+                newVelocity += rcs;
             }
         }
 
         physics.SetVelocity(player.Body, newVelocity);
-        player.CanClimb = ladder is not null && player.Mode != CharacterMode.Climbing;
+        player.Interaction = player.Mode == CharacterMode.Climbing ? "Let go of ladder" : canGrab ? "Climb ladder" : null;
 
         if (input.Drop)
         {
