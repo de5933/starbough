@@ -21,7 +21,7 @@ npm run dev
 
 Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radius, 1 g at the deck). Click to capture the mouse.
 
-A ship docks at the hub's north port on the spin axis. To board, climb the spoke ladder to the hub, float to the square port in the hub's north wall (the +Z end, along the axis), and drift through the airlock into the ship's hold. The ship runs a 220 s loop, starting when the server starts: 120 s docked, then it burns away at 0.5 g (down is aft, so you can walk its decks), flips end over end (loose cargo slides), burns back and docks again. If you're still in the hub or the airlock when it leaves, you float out into open space; RCS thrust gets you home.
+A ship docks at the hub's north port on the spin axis. To board, climb the spoke ladder to the hub, walk to the hub's north wall (the +Z end) and climb the ladder up it to the square port on the axis. Keep climbing off the top while facing the wall and you push off through the port and drift through the airlock into the ship's hold. The ship runs a 220 s loop, starting when the server starts: 120 s docked, then it burns away at 0.5 g (down is aft, so you can walk its decks), flips end over end (loose cargo slides), burns back and docks again. If you're still in the hub or the airlock when it leaves, you float out into open space; RCS thrust gets you home.
 
 | Key | Action |
 |---|---|
@@ -29,11 +29,12 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | Space | Jump |
 | C | Crouch (toggle): lower eye, slower walk; you stand up again only where there is headroom |
 | Shift / Ctrl | RCS thrusters up / down |
-| Mouse wheel | RCS strength (0.1 to 20 m/s²; above about 9.7 lifts you off the deck) |
+| + / − | RCS strength, held to repeat (0.1 to 20 m/s², starting at 2 g; above about 9.7 lifts you off the deck) |
+| Mouse wheel | Zoom the camera out behind you (up to 40 m); all the way in is first person |
 | Q / E | Roll counterclockwise / clockwise (free in zero g; springs back when walking) |
 | F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 3 m to pick it up, press F again to drop it. |
 | G | Drop a crate. A red disc marks the point straight "down"; the crate lands antispinward of it (Coriolis). |
-| V | First / third person |
+| V | First person, or back out to the last zoom |
 
 Ctrl+W and similar browser shortcuts can't be captured by the page; avoid them while holding Ctrl.
 

@@ -22,7 +22,6 @@ let state: ConnectionState = "connecting";
 let hello: HelloMessage | null = null;
 let rttMs = Number.NaN;
 let problem = "";
-let thirdPerson = false;
 /** The frame whose axes `view`, `cameraUp` and `lastUp` are in: the player's frame as last rendered. */
 let viewFrame: string | null = null;
 let view: Vec3 = [0, 0, -1];
@@ -106,7 +105,6 @@ setInterval(sendInput, 1000 / 30);
 
 engine.runRenderLoop(() => {
   if (controls.hasPendingAction) sendInput();
-  if (controls.takeToggleView()) thirdPerson = !thirdPerson;
 
   const sample = snapshots.sample(now());
   const entities = sample.entities;
@@ -145,7 +143,10 @@ engine.runRenderLoop(() => {
     lastUp = up;
 
     const eye = add(self.position, scale(up, self.eyeOffset ?? hello.player.eyeOffset));
-    const camera = thirdPerson ? add(add(eye, scale(view, -4)), scale(cameraUp, 0.6)) : eye;
+    // Zoomed out: behind the eye and a little above it, so you look over your own shoulder.
+    const zoom = controls.zoom;
+    const thirdPerson = zoom > 0;
+    const camera = thirdPerson ? add(add(eye, scale(view, -zoom)), scale(cameraUp, 0.15 * zoom)) : eye;
     world.setCamera(camera, cameraRotation(view, cameraUp));
     const relative = new Map<string, Pose>();
     for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
@@ -191,7 +192,7 @@ function hudText(self: EntityState | undefined, sample: WorldSample): string {
   const axisDistance = Math.hypot(self.position[0], self.position[1]);
   lines.push(
     `frame   ${self.frame}   ${where}`,
-    `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}${self.crouching ? " crouching" : ""}   ${thirdPerson ? "3rd" : "1st"} person`,
+    `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}${self.crouching ? " crouching" : ""}   ${controls.zoom > 0 ? `3rd person, ${controls.zoom.toFixed(1)} m` : "1st person"}`,
   );
   if (spin > 0) lines.push(`r       ${fmt(axisDistance, 1)} m from spin axis`);
   lines.push(
@@ -201,7 +202,7 @@ function hudText(self: EntityState | undefined, sample: WorldSample): string {
     `  coriolis    ${fmt(length(g.coriolis))}${spin > 0 ? `   2ωv ${fmt(2 * spin * length(self.velocity))}` : ""}`,
     `  euler       ${fmt(length(g.euler))}`,
     `speed   ${fmt(length(self.velocity))} m/s`,
-    `RCS     ${fmt(controls.thrust)} m/s²  (wheel to change)`,
+    `RCS     ${fmt(controls.thrust)} m/s²  = ${(controls.thrust / 9.80665).toFixed(2)} g  (+ / − to change)`,
     `crates  ${sample.entities.filter((e) => e.kind === "crate").length}`,
   );
   return lines.join("\n");
