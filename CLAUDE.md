@@ -1,0 +1,21 @@
+# Starbough
+
+3D exploration engine for sci-fi settings with per-entity non-standard gravity (spin, thrust, planetary, mascons). Full design: `docs/architecture.md`.
+
+## Commands
+
+- Server: `cd server && dotnet run --project src/Starbough.Server` (http://localhost:5080, WebSocket at `/ws`)
+- Server tests: `cd server && dotnet test`
+- Client: `cd client && npm install && npm run dev` (http://localhost:5173, proxies `/ws` to the server)
+- Client checks: `npm run typecheck`, `npm test`, `npm run build`
+
+## Rules
+
+- .NET 10 (LTS), C#. Authoritative state in **doubles**, stored relative to the parent frame. Single precision only inside a local physics space.
+- `Starbough.Simulation` stays free of rendering and transport. Prefer small, pure functions.
+- Physics and frame math need unit tests against analytic results.
+- Gravity regions are data on frames, never hard-coded. Asteroid behaviour must fall out of the mascon model, not be special-cased.
+- Wire protocol changes must update both `server/src/Starbough.Server/Networking/Messages.cs` and `client/src/net/protocol.ts`.
+- Content lives in `content/`; server and client load the same `.glb` files. Collision nodes use `-col` / `-colonly` suffixes.
+- All tooling must be free. Ask before adding paid dependencies.
+- Units: metres, seconds, kilograms.
