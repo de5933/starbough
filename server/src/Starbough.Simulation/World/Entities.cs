@@ -1,0 +1,73 @@
+using BepuPhysics;
+using Starbough.Simulation.Characters;
+using Starbough.Simulation.Content;
+using Starbough.Simulation.Frames;
+using Starbough.Simulation.Gravity;
+using Starbough.Simulation.Mathematics;
+
+namespace Starbough.Simulation.World;
+
+public enum EntityKind
+{
+    Player,
+    Crate,
+}
+
+/// <summary>Anything simulated in a frame's physics space.</summary>
+public abstract class Entity(string id, ReferenceFrame frame, BodyHandle body)
+{
+    public string Id { get; } = id;
+    public ReferenceFrame Frame { get; internal set; } = frame;
+    internal BodyHandle Body { get; set; } = body;
+    public abstract EntityKind Kind { get; }
+}
+
+public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vector3d up) : Entity(id, frame, body)
+{
+    public override EntityKind Kind => EntityKind.Player;
+    public Vector3d Up { get; internal set; } = up;
+    public CharacterMode Mode { get; internal set; } = CharacterMode.Walking;
+    public bool Grounded { get; internal set; }
+    public OrientedBox? Ladder { get; internal set; }
+
+    public bool Crouching { get; internal set; }
+
+    /// <summary>The crate this player is holding, if any.</summary>
+    public Crate? Carrying { get; internal set; }
+
+    /// <summary>What pressing interact would do right now (e.g. "Climb ladder"), or null if nothing.</summary>
+    public string? Interaction { get; internal set; }
+
+    /// <summary>What the player feels, evaluated after the last step.</summary>
+    public ApparentGravity Felt { get; internal set; }
+
+    internal CharacterInput Input { get; set; } = CharacterInput.None;
+}
+
+public sealed class Crate(string id, ReferenceFrame frame, BodyHandle body, Vector3d size, Vector3d? plumb) : Entity(id, frame, body)
+{
+    public override EntityKind Kind => EntityKind.Crate;
+    public Vector3d Size { get; } = size;
+
+    /// <summary>Where the crate would land if gravity had no Coriolis term: straight "down" from the release point.</summary>
+    public Vector3d? Plumb { get; internal set; } = plumb;
+
+    /// <summary>The player holding this crate, if any.</summary>
+    public Player? CarriedBy { get; internal set; }
+}
+
+/// <summary>Transport-neutral view of one entity for snapshots. Vectors are relative to <see cref="Frame"/>.</summary>
+public sealed record EntityState(
+    string Id,
+    EntityKind Kind,
+    string Frame,
+    Vector3d Position,
+    Vector3d Velocity,
+    Quaterniond Orientation,
+    PlayerView? Player,
+    CrateView? Crate);
+
+/// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.</summary>
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset);
+
+public sealed record CrateView(Vector3d Size, Vector3d? Plumb);
