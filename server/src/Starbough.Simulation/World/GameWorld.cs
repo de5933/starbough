@@ -123,7 +123,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Felt) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.CanClimb, pl.Felt) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 
@@ -209,6 +209,7 @@ public sealed class GameWorld : IDisposable
         }
 
         physics.SetVelocity(player.Body, newVelocity);
+        player.CanClimb = ladder is not null && player.Mode != CharacterMode.Climbing;
 
         if (input.Drop)
         {

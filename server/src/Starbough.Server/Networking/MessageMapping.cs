@@ -22,6 +22,7 @@ public static class MessageMapping
         Up: e.Player is { } p ? Wire(p.Up) : null,
         Mode: e.Player?.Mode.ToString().ToLowerInvariant(),
         Grounded: e.Player?.Grounded,
+        CanClimb: e.Player?.CanClimb,
         Gravity: e.Player is { } pl ? ToMessage(pl.Gravity) : null,
         Size: e.Crate is { } c ? Wire(c.Size) : null,
         Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb) : null);

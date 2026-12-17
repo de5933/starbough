@@ -52,6 +52,8 @@ export interface EntityState {
   up?: Vec3;
   mode?: CharacterMode;
   grounded?: boolean;
+  /** A ladder is in reach: interact (E) grabs it. */
+  canClimb?: boolean;
   gravity?: GravityInfo;
   // Crates
   size?: Vec3;
@@ -137,6 +139,7 @@ function parseEntity(v: unknown): EntityState | null {
   if (isVec3(v.up)) entity.up = v.up;
   if (isString(v.mode) && MODES.includes(v.mode)) entity.mode = v.mode as CharacterMode;
   if (typeof v.grounded === "boolean") entity.grounded = v.grounded;
+  if (typeof v.canClimb === "boolean") entity.canClimb = v.canClimb;
   const gravity = parseGravity(v.gravity);
   if (gravity) entity.gravity = gravity;
   if (isVec3(v.size)) entity.size = v.size;

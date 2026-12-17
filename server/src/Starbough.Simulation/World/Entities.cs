@@ -30,6 +30,9 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
     public bool Grounded { get; internal set; }
     public OrientedBox? Ladder { get; internal set; }
 
+    /// <summary>Inside a ladder volume and not yet holding on: pressing interact will grab it.</summary>
+    public bool CanClimb { get; internal set; }
+
     /// <summary>What the player feels, evaluated after the last step.</summary>
     public ApparentGravity Felt { get; internal set; }
 
@@ -56,6 +59,6 @@ public sealed record EntityState(
     PlayerView? Player,
     CrateView? Crate);
 
-public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, ApparentGravity Gravity);
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, bool CanClimb, ApparentGravity Gravity);
 
 public sealed record CrateView(Vector3d Size, Vector3d? Plumb);

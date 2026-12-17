@@ -36,7 +36,7 @@ public sealed record SnapshotMessage(long Tick, double Time, IReadOnlyList<Entit
 
 /// <summary>
 /// One entity. Players carry <see cref="Up"/>, <see cref="Mode"/> (walking, climbing, floating),
-/// <see cref="Grounded"/> and <see cref="Gravity"/>; crates carry <see cref="Size"/> and <see cref="Plumb"/>
+/// <see cref="Grounded"/>, <see cref="CanClimb"/> (a ladder is in reach) and <see cref="Gravity"/>; crates carry <see cref="Size"/> and <see cref="Plumb"/>
 /// (where they would have landed without Coriolis).
 /// </summary>
 public sealed record EntityMessage(
@@ -49,6 +49,7 @@ public sealed record EntityMessage(
     double[]? Up = null,
     string? Mode = null,
     bool? Grounded = null,
+    bool? CanClimb = null,
     GravityMessage? Gravity = null,
     double[]? Size = null,
     double[]? Plumb = null);

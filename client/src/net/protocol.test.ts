@@ -27,6 +27,7 @@ const player = {
   up: [0, -1, 0],
   mode: "walking",
   grounded: true,
+  canClimb: false,
   gravity: { total: [0, 9.72, 0], centrifugal: [0, 9.72, 0], coriolis: [0, 0, 0], gravitational: [0, 0, 0] },
 };
 

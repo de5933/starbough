@@ -106,6 +106,33 @@ public class GameWorldTests
         Assert.True(top.Player.Gravity.Static.Length < 0.15 * 9.81, "hub gravity is a fraction of a g");
     }
 
+    [Theory]
+    [InlineData(0.0)]   // shaft centre
+    [InlineData(-1.0)]  // just antispinward of the rungs
+    [InlineData(-1.9)]  // spinward side, past the rungs
+    public void Player_standing_next_to_the_ladder_is_offered_it_and_can_grab_it(double x)
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p", new Vector3d(x, DeckRadius - 0.92, 0));
+        Run(world, 0.3);
+        Assert.True(State(world, "p").Player!.CanClimb);
+
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = new Vector3d(-1, 0, 0) });
+        Run(world, 0.1);
+        var s = State(world, "p");
+        Assert.Equal(CharacterMode.Climbing, s.Player!.Mode);
+        Assert.False(s.Player.CanClimb);
+    }
+
+    [Fact]
+    public void Player_at_spawn_is_not_offered_the_ladder()
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.3);
+        Assert.False(State(world, "p").Player!.CanClimb);
+    }
+
     [Fact]
     public void Dropped_crate_lands_antispinward_of_its_plumb_point()
     {
