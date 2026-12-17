@@ -76,8 +76,9 @@ public sealed class SimulationHost : BackgroundService
 
                 if (Clock.Tick % _ticksPerSnapshot == 0 && _connections.Count > 0)
                 {
+                    var frames = World.FramePoses().Select(MessageMapping.ToMessage).ToList();
                     var entities = World.Snapshot().Select(MessageMapping.ToMessage).ToList();
-                    await _connections.BroadcastAsync(new SnapshotMessage(Clock.Tick, Clock.Time, entities), stoppingToken);
+                    await _connections.BroadcastAsync(new SnapshotMessage(Clock.Tick, World.Time, frames, entities), stoppingToken);
                 }
             }
         }

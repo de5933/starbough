@@ -18,7 +18,7 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         var hello = await ReceiveJsonAsync(socket, cts.Token);
         Assert.Equal("hello", hello.GetProperty("type").GetString());
         Assert.Equal(60, hello.GetProperty("tickRate").GetInt32());
-        Assert.Equal(2, hello.GetProperty("protocolVersion").GetInt32());
+        Assert.Equal(3, hello.GetProperty("protocolVersion").GetInt32());
         Assert.False(string.IsNullOrEmpty(hello.GetProperty("clientId").GetString()));
         Assert.Equal("ring", hello.GetProperty("player").GetProperty("frame").GetString());
         var playerId = hello.GetProperty("playerId").GetString()!;
@@ -27,6 +27,25 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         Assert.Equal("ring", player.GetProperty("frame").GetString());
         Assert.Equal(3, player.GetProperty("up").GetArrayLength());
         Assert.Equal(3, player.GetProperty("gravity").GetProperty("coriolis").GetArrayLength());
+        Assert.Equal(3, player.GetProperty("gravity").GetProperty("translational").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Snapshots_carry_every_frames_pose_relative_to_its_parent()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        using var socket = await ConnectAsync(cts.Token);
+        var hello = await ReceiveJsonAsync(socket, cts.Token);
+        var frameIds = hello.GetProperty("system").GetProperty("frames").EnumerateArray().Select(f => f.GetProperty("id").GetString()).ToList();
+        Assert.Contains("ship", frameIds);
+
+        var snapshot = await ReceiveSnapshotAsync(socket, cts.Token);
+        var frames = snapshot.GetProperty("frames").EnumerateArray().ToDictionary(f => f.GetProperty("id").GetString()!);
+        Assert.Equal(frameIds.Order(), frames.Keys.Order());
+        var ship = frames["ship"];
+        Assert.Equal(12.6, ship.GetProperty("position")[2].GetDouble(), 6); // docked at the hub
+        Assert.Equal(4, ship.GetProperty("orientation").GetArrayLength());
+        Assert.Contains(snapshot.GetProperty("entities").EnumerateArray(), e => e.GetProperty("frame").GetString() == "ship");
     }
 
     [Fact]
@@ -41,7 +60,7 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         var first = await ReceiveSnapshotAsync(socket, cts.Token);
         var before = Position(PlayerIn(first, playerId));
         var input = Encoding.UTF8.GetBytes(
-            "{\"type\":\"input\",\"forward\":1,\"right\":0,\"up\":0,\"jump\":false,\"interact\":false,\"drop\":false,\"view\":" + facing + "}");
+            "{\"type\":\"input\",\"forward\":1,\"right\":0,\"up\":0,\"jump\":false,\"interact\":false,\"drop\":false,\"frame\":\"ring\",\"view\":" + facing + "}");
         for (var i = 0; i < 10; i++)
         {
             await socket.SendAsync(input, WebSocketMessageType.Text, true, cts.Token);

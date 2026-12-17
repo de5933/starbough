@@ -28,10 +28,16 @@ public static class MessageMapping
         EyeOffset: e.Player?.EyeOffset,
         Gravity: e.Player is { } pl ? ToMessage(pl.Gravity) : null,
         Size: e.Crate is { } c ? Wire(c.Size) : null,
-        Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb) : null);
+        Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb.Point) : null,
+        PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null);
 
     public static GravityMessage ToMessage(ApparentGravity g) =>
-        new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational));
+        new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
+
+    public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
+
+    /// <summary>The frame named by an input message, if it is a sensible id (untrusted: length-limited).</summary>
+    public static string? ViewFrame(InputMessage m) => m.Frame is { Length: > 0 and <= 64 } frame ? frame : null;
 
     /// <summary>Clamps and sanitises untrusted input.</summary>
     public static CharacterInput ToInput(InputMessage m)

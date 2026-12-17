@@ -82,7 +82,8 @@ public static class WebSocketEndpoint
                     break;
                 case InputMessage input:
                     var command = MessageMapping.ToInput(input);
-                    simulation.Enqueue(world => world.SetInput(playerId, command));
+                    var viewFrame = MessageMapping.ViewFrame(input);
+                    simulation.Enqueue(world => world.SetInput(playerId, command, viewFrame));
                     break;
             }
         }
