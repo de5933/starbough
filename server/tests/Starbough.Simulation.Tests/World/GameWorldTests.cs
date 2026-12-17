@@ -191,7 +191,7 @@ public class GameWorldTests
         // Drop one in front, then look down at it where it landed.
         world.SetInput("p", CharacterInput.None with { Drop = true, View = forward });
         Run(world, 2);
-        var crateId = world.Snapshot().Single(e => e.Kind == EntityKind.Crate).Id;
+        var crateId = world.Snapshot().Single(e => e.Kind == EntityKind.Crate && e.Frame == "ring").Id;
         var player = State(world, "p");
         var eye = player.Position + up * world.Settings.EyeOffset;
         var lookAtCrate = (State(world, crateId).Position - eye).Normalized();
@@ -249,7 +249,7 @@ public class GameWorldTests
         world.SetInput("p", CharacterInput.None with { Drop = true, View = forward });
         Run(world, 2);
 
-        var crate = world.Snapshot().Single(e => e.Kind == EntityKind.Crate);
+        var crate = world.Snapshot().Single(e => e.Kind == EntityKind.Crate && e.Frame == "ring");
         var eye = State(world, "p").Position + up * world.Settings.EyeOffset;
         var exact = (crate.Position - eye).Normalized();
         var sloppy = Quaterniond.FromAxisAngle(up, 0.15).Rotate(exact); // ~9° off to the side
@@ -276,8 +276,8 @@ public class GameWorldTests
         world.SetInput("p", new CharacterInput(0, 0, 0, false, false, true, view));
         Run(world, 3);
 
-        var crate = world.Snapshot().Single(e => e.Kind == EntityKind.Crate);
-        var plumb = crate.Crate!.Plumb!.Value;
+        var crate = world.Snapshot().Single(e => e.Kind == EntityKind.Crate && e.Frame == "ring");
+        var plumb = crate.Crate!.Plumb!.Value.Point;
         var landed = Math.Atan2(crate.Position.Y, crate.Position.X);
         var below = Math.Atan2(plumb.Y, plumb.X);
         Assert.True(landed < below, "crate should land antispinward (behind the spin) of the plumb point");

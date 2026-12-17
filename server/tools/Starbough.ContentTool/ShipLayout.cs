@@ -102,7 +102,7 @@ public static class ShipLayout
 
         var crateY = p.CargoFloor + 0.35f; // 0.6 m crates, a few centimetres clear of the floor
         var crate = 0;
-        foreach (var x in new[] { 0.6f, 1.4f })
+        foreach (var x in new[] { 1.9f, 2.7f }) // clear of the airlock opening (|x| < 1.2) and the ladder rails (x ≈ 3.8)
         {
             foreach (var z in new[] { -2.6f, -3.4f })
             {

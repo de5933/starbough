@@ -42,15 +42,19 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
     public ApparentGravity Felt { get; internal set; }
 
     internal CharacterInput Input { get; set; } = CharacterInput.None;
+
+    /// <summary>The frame whose axes <see cref="Input"/>'s view vectors are in (the client may lag a reparent).</summary>
+    internal string? InputFrame { get; set; }
 }
 
-public sealed class Crate(string id, ReferenceFrame frame, BodyHandle body, Vector3d size, Vector3d? plumb) : Entity(id, frame, body)
+public sealed class Crate(string id, ReferenceFrame frame, BodyHandle body, Vector3d size, double mass, Plumb? plumb) : Entity(id, frame, body)
 {
     public override EntityKind Kind => EntityKind.Crate;
     public Vector3d Size { get; } = size;
+    public double Mass { get; } = mass;
 
     /// <summary>Where the crate would land if gravity had no Coriolis term: straight "down" from the release point.</summary>
-    public Vector3d? Plumb { get; internal set; } = plumb;
+    public Plumb? Plumb { get; internal set; } = plumb;
 
     /// <summary>The player holding this crate, if any.</summary>
     public Player? CarriedBy { get; internal set; }
@@ -70,4 +74,10 @@ public sealed record EntityState(
 /// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.</summary>
 public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset);
 
-public sealed record CrateView(Vector3d Size, Vector3d? Plumb);
+/// <summary>A point on a surface and the surface's normal there, in the crate's frame.</summary>
+public readonly record struct Plumb(Vector3d Point, Vector3d Normal);
+
+public sealed record CrateView(Vector3d Size, Plumb? Plumb);
+
+/// <summary>A frame's pose relative to its parent, in the parent's axes (identity for the root).</summary>
+public sealed record FramePose(string Id, Vector3d Position, Quaterniond Orientation);

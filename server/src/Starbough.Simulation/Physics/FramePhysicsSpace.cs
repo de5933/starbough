@@ -70,12 +70,12 @@ public sealed class FramePhysicsSpace : IDisposable
         return Simulation.Bodies.Add(description);
     }
 
-    public BodyHandle AddBox(Vector3d position, Quaterniond orientation, Vector3d velocity, Vector3d size, double mass)
+    public BodyHandle AddBox(Vector3d position, Quaterniond orientation, Vector3d velocity, Vector3d size, double mass, Vector3d angularVelocity = default)
     {
         var box = new Box((float)size.X, (float)size.Y, (float)size.Z);
         var description = BodyDescription.CreateDynamic(
             new RigidPose(ToFloat(position), ToFloat(orientation)),
-            new BodyVelocity(ToFloat(velocity)),
+            new BodyVelocity(ToFloat(velocity), ToFloat(angularVelocity)),
             box.ComputeInertia((float)mass),
             new CollidableDescription(Simulation.Shapes.Add(box), ContinuousDetection.Passive),
             new BodyActivityDescription(0.0001f));
@@ -116,11 +116,30 @@ public sealed class FramePhysicsSpace : IDisposable
     public void SetPosition(BodyHandle handle, Vector3d position) =>
         Simulation.Bodies[handle].Pose.Position = ToFloat(position);
 
+    /// <summary>Removes a body, and its shape unless that is a shared (cached) capsule.</summary>
     public void Remove(BodyHandle handle)
     {
+        var shape = Simulation.Bodies[handle].Collidable.Shape;
         _state.Frictionless.Remove(handle);
         _state.Modes.Remove(handle);
         Simulation.Bodies.Remove(handle);
+        if (!_capsules.ContainsValue(shape))
+        {
+            Simulation.Shapes.Remove(shape);
+        }
+    }
+
+    public GravityMode GetGravityMode(BodyHandle handle) =>
+        _state.Modes.TryGetValue(handle, out var mode) ? mode : GravityMode.Full;
+
+    /// <summary>Wakes a sleeping body, e.g. because the frame's apparent gravity changed under it.</summary>
+    public void Wake(BodyHandle handle)
+    {
+        var body = Simulation.Bodies[handle];
+        if (!body.Awake)
+        {
+            body.Awake = true;
+        }
     }
 
     public void SetGravityMode(BodyHandle handle, GravityMode mode)
@@ -142,6 +161,14 @@ public sealed class FramePhysicsSpace : IDisposable
         var body = Simulation.Bodies[handle];
         var o = body.Pose.Orientation;
         return (ToDouble(body.Pose.Position), ToDouble(body.Velocity.Linear), new Quaterniond(o.X, o.Y, o.Z, o.W));
+    }
+
+    public Vector3d GetAngularVelocity(BodyHandle handle) => ToDouble(Simulation.Bodies[handle].Velocity.Angular);
+
+    public void SetAngularVelocity(BodyHandle handle, Vector3d angularVelocity)
+    {
+        Wake(handle);
+        Simulation.Bodies[handle].Velocity.Angular = ToFloat(angularVelocity);
     }
 
     public void SetVelocity(BodyHandle handle, Vector3d velocity)

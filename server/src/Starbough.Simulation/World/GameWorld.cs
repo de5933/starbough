@@ -9,19 +9,24 @@ namespace Starbough.Simulation.World;
 
 /// <summary>
 /// The authoritative world: frame tree, one physics space per walkable frame, and the entities in them.
-/// Single-threaded: call everything from the simulation tick.
+/// Entities that leave a frame's bounds are reparented (see <see cref="FrameMembership"/>), their state
+/// converted exactly. Single-threaded: call everything from the simulation tick.
 /// </summary>
 public sealed class GameWorld : IDisposable
 {
+    private const double CargoCrateSize = 0.6, CargoCrateMass = 20, DroppedCrateSize = 0.2, DroppedCrateMass = 2;
+
     private readonly Dictionary<string, FrameSpace> _spaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entity> _entities = new(StringComparer.Ordinal);
     private readonly Queue<Crate> _crates = new();
     private int _nextCrate;
 
-    public GameWorld(SystemDefinition system, Func<string, ModelLayout> loadModel, CharacterSettings? settings = null)
+    /// <param name="startTime">Simulation time to start at (frames on rails are sampled at it).</param>
+    public GameWorld(SystemDefinition system, Func<string, ModelLayout> loadModel, CharacterSettings? settings = null, double startTime = 0)
     {
         System = system;
         Settings = settings ?? new CharacterSettings();
+        Time = startTime;
         foreach (var (id, entry) in system.Entries)
         {
             if (!entry.Walkable)
@@ -30,7 +35,7 @@ public sealed class GameWorld : IDisposable
             }
 
             var layout = entry.Model is null ? ModelLayout.Empty : loadModel(entry.Model);
-            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders)) { Owner = this };
+            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders));
         }
 
         var spawn = system.Spawn ?? throw new InvalidDataException("System has no spawn");
@@ -41,6 +46,17 @@ public sealed class GameWorld : IDisposable
 
         SpawnFrame = spawnSpace.Frame;
         SpawnPoint = spawnSpace.Layout.FindMarker(spawn.Marker) ?? throw new InvalidDataException($"No marker '{spawn.Marker}' in spawn frame");
+
+        foreach (var space in _spaces.Values)
+        {
+            foreach (var marker in space.Layout.Markers.Where(m => m.Name.StartsWith(ModelLayout.CrateMarkerPrefix, StringComparison.Ordinal)))
+            {
+                var size = new Vector3d(CargoCrateSize, CargoCrateSize, CargoCrateSize);
+                var body = space.Physics.AddBox(marker.Position, marker.Orientation, Vector3d.Zero, size, CargoCrateMass);
+                var crate = new Crate($"{space.Frame.Id}-{marker.Name}", space.Frame, body, size, CargoCrateMass, null);
+                _entities.Add(crate.Id, crate);
+            }
+        }
     }
 
     public SystemDefinition System { get; }
@@ -51,20 +67,23 @@ public sealed class GameWorld : IDisposable
     public int MaxCrates { get; init; } = 40;
     public IEnumerable<Entity> Entities => _entities.Values;
 
-    /// <summary>Adds a player at the spawn point, or with its body centre at <paramref name="centre"/> in the spawn frame.</summary>
-    public Player AddPlayer(string id, Vector3d? centre = null)
+    /// <summary>
+    /// Adds a player at the spawn point, or with its body centre at <paramref name="centre"/> in
+    /// <paramref name="frame"/> (default: the spawn frame), standing up against the local gravity.
+    /// </summary>
+    public Player AddPlayer(string id, Vector3d? centre = null, string? frame = null)
     {
-        var space = _spaces[SpawnFrame.Id];
+        var space = frame is null ? _spaces[SpawnFrame.Id] : _spaces.TryGetValue(frame, out var s) ? s : throw new ArgumentException($"Frame '{frame}' is not walkable", nameof(frame));
         var up = SpawnPoint.Up;
         if (centre is { } at)
         {
-            var weight = GravityField.For(System.Frames, SpawnFrame, Time).Evaluate(at, Vector3d.Zero).Static;
-            up = weight.Length > 1e-6 ? -weight.Normalized() : up;
+            var weight = GravityField.For(System.Frames, space.Frame, Time).Evaluate(at, Vector3d.Zero).Static;
+            up = weight.Length > 1e-6 ? -weight.Normalized() : ReferenceEquals(space.Frame, SpawnFrame) ? up : Vector3d.UnitY;
         }
 
         centre ??= SpawnPoint.Position + up * (Settings.Height / 2 + 0.02);
         var body = space.Physics.AddCharacter(centre.Value, Quaterniond.FromTo(Vector3d.UnitY, up), Settings.Radius, Settings.SegmentLength, Settings.Mass);
-        var player = new Player(id, SpawnFrame, body, up) { Input = CharacterInput.None with { View = SpawnPoint.Forward } };
+        var player = new Player(id, space.Frame, body, up) { Input = CharacterInput.None with { View = SpawnPoint.Forward } };
         _entities.Add(id, player);
         return player;
     }
@@ -89,11 +108,16 @@ public sealed class GameWorld : IDisposable
         return true;
     }
 
-    public void SetInput(string playerId, CharacterInput input)
+    /// <summary>
+    /// Queues a player's input. <paramref name="viewFrame"/> names the frame its view vectors are in
+    /// (default: the player's own); they are turned into the player's frame when used.
+    /// </summary>
+    public void SetInput(string playerId, CharacterInput input, string? viewFrame = null)
     {
         if (_entities.TryGetValue(playerId, out var e) && e is Player p)
         {
             p.Input = p.Input.MergeNewer(input);
+            p.InputFrame = viewFrame;
         }
     }
 
@@ -101,8 +125,10 @@ public sealed class GameWorld : IDisposable
     {
         foreach (var space in _spaces.Values)
         {
+            space.Kinematics = FrameKinematics.Of(space.Frame, Time);
             space.Field = GravityField.For(System.Frames, space.Frame, Time);
             space.Physics.Gravity = space.Field;
+            WakeIfDriveChanged(space);
         }
 
         foreach (var player in _entities.Values.OfType<Player>().ToList())
@@ -116,6 +142,7 @@ public sealed class GameWorld : IDisposable
         }
 
         Time += dt;
+        Rehome();
 
         foreach (var player in _entities.Values.OfType<Player>())
         {
@@ -139,12 +166,116 @@ public sealed class GameWorld : IDisposable
         return states;
     }
 
+    /// <summary>Every frame's pose relative to its parent, now (root first, parents before children).</summary>
+    public IReadOnlyList<FramePose> FramePoses() =>
+        System.Frames.Frames.OrderBy(f => f.Depth).Select(f =>
+        {
+            var s = f.SampleMotion(Time);
+            return new FramePose(f.Id, s.Position, s.Orientation);
+        }).ToList();
+
+    /// <summary>
+    /// Bodies asleep on a deck stay asleep when the frame's motion changes under them (a burn ends, a flip
+    /// starts) unless woken: compare the frame's acceleration and spin with last tick's.
+    /// </summary>
+    private void WakeIfDriveChanged(FrameSpace space)
+    {
+        var field = space.Field!;
+        var drive = (field.Acceleration, field.AngularVelocity, field.AngularAcceleration);
+        if (space.Drive is { } last
+            && (last.Item1 - drive.Acceleration).Length < 1e-9
+            && (last.Item2 - drive.AngularVelocity).Length < 1e-12
+            && (last.Item3 - drive.AngularAcceleration).Length < 1e-12)
+        {
+            return;
+        }
+
+        space.Drive = drive;
+        foreach (var e in _entities.Values)
+        {
+            if (ReferenceEquals(e.Frame, space.Frame))
+            {
+                space.Physics.Wake(e.Body);
+            }
+        }
+    }
+
+    /// <summary>Moves every entity that has left its frame into the frame that now owns it.</summary>
+    private void Rehome()
+    {
+        var regions = new List<FrameRegion>(_spaces.Count);
+        foreach (var space in _spaces.Values)
+        {
+            space.Kinematics = FrameKinematics.Of(space.Frame, Time);
+            regions.Add(new FrameRegion(space.Frame, space.Layout, space.Kinematics));
+        }
+
+        foreach (var entity in _entities.Values.ToList())
+        {
+            if (entity is Crate { CarriedBy: not null })
+            {
+                continue; // goes where its carrier goes
+            }
+
+            var space = _spaces[entity.Frame.Id];
+            var (p, _, _) = space.Physics.GetState(entity.Body);
+            var root = space.Kinematics.ToRoot(new KinematicState(p, Vector3d.Zero)).Position;
+            var current = regions.First(r => ReferenceEquals(r.Frame, space.Frame));
+            var target = FrameMembership.Choose(current, root, regions);
+            if (!ReferenceEquals(target, entity.Frame))
+            {
+                Transfer(entity, _spaces[target.Id]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reparents an entity: converts its full rigid state exactly into the new frame and moves its body to that
+    /// frame's physics space. A player takes what it carries along; a ladder or plumb point stays behind.
+    /// </summary>
+    private void Transfer(Entity entity, FrameSpace to)
+    {
+        var from = _spaces[entity.Frame.Id];
+        var physics = from.Physics;
+        var (p, v, q) = physics.GetState(entity.Body);
+        var state = FrameTree.Convert(new RigidState(p, v, q, physics.GetAngularVelocity(entity.Body)), from.Kinematics, to.Kinematics);
+        var gravity = physics.GetGravityMode(entity.Body);
+        physics.Remove(entity.Body);
+
+        switch (entity)
+        {
+            case Player player:
+                entity.Body = to.Physics.AddCharacter(state.Position, state.Orientation, Settings.Radius, Settings.SegmentLengthFor(player.Crouching), Settings.Mass);
+                to.Physics.SetVelocity(entity.Body, state.Velocity);
+                player.Up = FrameTree.Rotation(from.Kinematics, to.Kinematics).Rotate(player.Up).Normalized();
+                if (player.Mode == CharacterMode.Climbing)
+                {
+                    player.Mode = CharacterMode.Floating;
+                    player.Ladder = null;
+                }
+
+                break;
+            case Crate crate:
+                entity.Body = to.Physics.AddBox(state.Position, state.Orientation, state.Velocity, crate.Size, crate.Mass, state.AngularVelocity);
+                crate.Plumb = null;
+                break;
+        }
+
+        to.Physics.SetGravityMode(entity.Body, gravity);
+        entity.Frame = to.Frame;
+
+        if (entity is Player { Carrying: { } held })
+        {
+            Transfer(held, to);
+        }
+    }
+
     private void UpdatePlayer(Player player, FrameSpace space, double dt)
     {
         var s = Settings;
         var physics = space.Physics;
-        var input = player.Input;
-        player.Input = input.WithoutActions();
+        var input = InPlayerFrame(player, space, player.Input);
+        player.Input = player.Input.WithoutActions();
 
         var (position, velocity, _) = physics.GetState(player.Body);
         var felt = space.Field!.Evaluate(position, velocity);
@@ -269,6 +400,18 @@ public sealed class GameWorld : IDisposable
         }
     }
 
+    /// <summary>Turns the input's view vectors from the frame the client sent them in into the player's frame.</summary>
+    private CharacterInput InPlayerFrame(Player player, FrameSpace space, CharacterInput input)
+    {
+        if (player.InputFrame is not { } id || id == player.Frame.Id || !System.Frames.TryGet(id, out var frame))
+        {
+            return input;
+        }
+
+        var rotation = FrameTree.Rotation(FrameKinematics.Of(frame, Time), space.Kinematics);
+        return input with { View = rotation.Rotate(input.View), ViewUp = rotation.Rotate(input.ViewUp) };
+    }
+
     /// <summary>
     /// Crouches or stands to match <paramref name="wantCrouch"/>. On the ground the feet stay put (the body
     /// centre moves); standing up waits until there is headroom. Returns the (possibly moved) body centre.
@@ -307,9 +450,9 @@ public sealed class GameWorld : IDisposable
     {
         Crate? best = null;
         var bestAim = double.MinValue;
-        foreach (var crate in space.Crates)
+        foreach (var crate in _entities.Values.OfType<Crate>())
         {
-            if (crate.CarriedBy is not null)
+            if (crate.CarriedBy is not null || !ReferenceEquals(crate.Frame, space.Frame))
             {
                 continue;
             }
@@ -329,27 +472,31 @@ public sealed class GameWorld : IDisposable
     private static void Release(Crate crate, FrameSpace space)
     {
         var (p, _, _) = space.Physics.GetState(crate.Body);
-        crate.Plumb = Plumb(space, p, crate.Body, crate.CarriedBy!.Body);
+        crate.Plumb = PlumbFrom(space, p, crate.Body, crate.CarriedBy!.Body);
         crate.CarriedBy.Carrying = null;
         crate.CarriedBy = null;
         space.Physics.SetGravityMode(crate.Body, GravityMode.Full);
     }
 
-    /// <summary>The point straight "down" (along static apparent gravity) from <paramref name="at"/>.</summary>
-    private static Vector3d? Plumb(FrameSpace space, Vector3d at, params BepuPhysics.BodyHandle[] ignore)
+    /// <summary>The surface point straight "down" (along static apparent gravity) from <paramref name="at"/>, with its normal.</summary>
+    private static Plumb? PlumbFrom(FrameSpace space, Vector3d at, params BepuPhysics.BodyHandle[] ignore)
     {
         var down = space.Field!.Evaluate(at, Vector3d.Zero).Static;
-        return down.Length > 1e-6 && space.Physics.RayCast(at, down, 200, ignore) is { } hit
-            ? at + down.Normalized() * hit.Distance
-            : null;
+        if (down.Length <= 1e-6 || space.Physics.RayCast(at, down, 200, ignore) is not { } hit)
+        {
+            return null;
+        }
+
+        var normal = Vector3d.Dot(hit.Normal, down) > 0 ? -hit.Normal : hit.Normal;
+        return new Plumb(at + down.Normalized() * hit.Distance, normal);
     }
 
     private void DropCrate(Player player, FrameSpace space, Vector3d at, Vector3d velocity)
     {
-        const double size = 0.2;
-        var plumb = Plumb(space, at, player.Body);
-        var body = space.Physics.AddBox(at, Quaterniond.FromTo(Vector3d.UnitY, player.Up), velocity, new Vector3d(size, size, size), 2);
-        var crate = new Crate($"crate-{_nextCrate++}", space.Frame, body, new Vector3d(size, size, size), plumb);
+        var size = new Vector3d(DroppedCrateSize, DroppedCrateSize, DroppedCrateSize);
+        var plumb = PlumbFrom(space, at, player.Body);
+        var body = space.Physics.AddBox(at, Quaterniond.FromTo(Vector3d.UnitY, player.Up), velocity, size, DroppedCrateMass);
+        var crate = new Crate($"crate-{_nextCrate++}", space.Frame, body, size, DroppedCrateMass, plumb);
         _entities.Add(crate.Id, crate);
         _crates.Enqueue(crate);
         while (_crates.Count > MaxCrates)
@@ -371,8 +518,14 @@ public sealed class GameWorld : IDisposable
         public ReferenceFrame Frame { get; } = frame;
         public ModelLayout Layout { get; } = layout;
         public FramePhysicsSpace Physics { get; } = physics;
+
+        /// <summary>Apparent gravity for this tick.</summary>
         public GravityField? Field { get; set; }
-        public IEnumerable<Crate> Crates => Owner._entities.Values.OfType<Crate>().Where(c => ReferenceEquals(c.Frame, Frame));
-        public GameWorld Owner { get; init; } = null!;
+
+        /// <summary>Where the frame is: at the start of the tick, then (after stepping) at its end.</summary>
+        public FrameKinematics Kinematics { get; set; } = FrameKinematics.Inertial;
+
+        /// <summary>The frame's acceleration, spin and spin rate last tick, in its axes.</summary>
+        public (Vector3d, Vector3d, Vector3d)? Drive { get; set; }
     }
 }
