@@ -44,6 +44,12 @@ public sealed class GravityField
     /// <summary>Angular velocity of the frame relative to inertial space, in the frame's axes.</summary>
     public Vector3d AngularVelocity => _omega;
 
+    /// <summary>Angular acceleration of the frame relative to inertial space, in the frame's axes.</summary>
+    public Vector3d AngularAcceleration => _omegaDot;
+
+    /// <summary>Linear acceleration of the frame's origin relative to inertial space, in the frame's axes.</summary>
+    public Vector3d Acceleration => _acceleration;
+
     /// <summary>Gravity field for entities in <paramref name="frame"/>, using every source in <paramref name="tree"/>.</summary>
     public static GravityField For(FrameTree tree, ReferenceFrame frame, double time)
     {

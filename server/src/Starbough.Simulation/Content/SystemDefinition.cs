@@ -20,7 +20,21 @@ public sealed record FrameEntry(
     double[]? AngularVelocity,
     string? Model,
     bool Walkable,
-    IReadOnlyList<GravityEntry>? Gravity);
+    IReadOnlyList<GravityEntry>? Gravity,
+    MotionEntry? Motion = null);
+
+/// <summary>
+/// A scripted flight plan (see <see cref="ProfileMotion"/>), starting from the frame's position, velocity,
+/// orientation and angular velocity. With <c>repeat</c> it loops and must end where it started.
+/// </summary>
+public sealed record MotionEntry(bool Repeat, IReadOnlyList<SegmentEntry> Segments);
+
+/// <summary>
+/// One step of a flight plan, vectors in the parent's axes: <c>duration</c> with optional constant
+/// <c>acceleration</c> and <c>angularAcceleration</c>, or a <c>turn</c> (rotation vector in radians,
+/// from rest to rest, accelerating then decelerating) during which <c>acceleration</c> still applies.
+/// </summary>
+public sealed record SegmentEntry(double Duration, double[]? Acceleration, double[]? AngularAcceleration, double[]? Turn);
 
 /// <summary>A gravity source on a frame. Type "pointMass" (gm, position) or "mascons" (mascons list).</summary>
 public sealed record GravityEntry(string Type, double[]? Position, double Gm, double? InfluenceRadius, IReadOnlyList<GravityEntry>? Mascons);
@@ -78,10 +92,46 @@ public sealed record SystemDefinition(string Name, FrameTree Frames, IReadOnlyDi
         return new SystemDefinition(file.Name, new FrameTree(root), entries, file.Spawn);
     }
 
-    private static UniformMotion Motion(FrameEntry e) => new(
-        Vec(e.Position), Vec(e.Velocity), Vec(e.Acceleration),
-        e.Orientation is { Length: 4 } q ? new Quaterniond(q[0], q[1], q[2], q[3]).Normalized() : Quaterniond.Identity,
-        Vec(e.AngularVelocity));
+    private static FrameMotion Motion(FrameEntry e)
+    {
+        var orientation = e.Orientation is { Length: 4 } q ? new Quaterniond(q[0], q[1], q[2], q[3]).Normalized() : Quaterniond.Identity;
+        if (e.Motion is not { } plan)
+        {
+            return new UniformMotion(Vec(e.Position), Vec(e.Velocity), Vec(e.Acceleration), orientation, Vec(e.AngularVelocity));
+        }
+
+        if (e.Acceleration is not null)
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': give either acceleration or a motion plan, not both");
+        }
+
+        var segments = new List<MotionSegment>();
+        foreach (var step in plan.Segments ?? [])
+        {
+            if (step.Turn is not null)
+            {
+                if (step.AngularAcceleration is not null)
+                {
+                    throw new InvalidDataException($"Frame '{e.Id}': a turn segment sets its own angular acceleration");
+                }
+
+                segments.AddRange(MotionSegment.Turn(step.Duration, Vec(step.Turn), Vec(step.Acceleration)));
+            }
+            else
+            {
+                segments.Add(new MotionSegment(step.Duration, Vec(step.Acceleration), Vec(step.AngularAcceleration)));
+            }
+        }
+
+        try
+        {
+            return new ProfileMotion(Vec(e.Position), Vec(e.Velocity), orientation, Vec(e.AngularVelocity), segments, plan.Repeat);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': {ex.Message}", ex);
+        }
+    }
 
     private static GravitySource Source(GravityEntry g) => g.Type switch
     {
