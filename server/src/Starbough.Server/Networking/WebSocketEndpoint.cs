@@ -24,12 +24,14 @@ public static class WebSocketEndpoint
         var connection = new ClientConnection(Guid.NewGuid().ToString("N"), socket);
         var ct = context.RequestAborted;
 
+        var playerId = $"player-{connection.Id[..8]}";
+        simulation.Enqueue(world => world.AddPlayer(playerId));
         registry.Add(connection);
-        logger.LogInformation("Client {ClientId} connected", connection.Id);
+        logger.LogInformation("Client {ClientId} connected as {PlayerId}", connection.Id, playerId);
         try
         {
-            await connection.SendAsync(new HelloMessage(connection.Id, simulation.Clock.TicksPerSecond, Protocol.Version), ct);
-            await ReceiveLoopAsync(connection, simulation, ct);
+            await connection.SendAsync(Hello(connection.Id, playerId, simulation), ct);
+            await ReceiveLoopAsync(connection, playerId, simulation, ct);
         }
         catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
         {
@@ -37,12 +39,13 @@ public static class WebSocketEndpoint
         }
         finally
         {
+            simulation.Enqueue(world => world.Remove(playerId));
             registry.Remove(connection);
             logger.LogInformation("Client {ClientId} disconnected", connection.Id);
         }
     }
 
-    private static async Task ReceiveLoopAsync(ClientConnection connection, SimulationHost simulation, CancellationToken ct)
+    private static async Task ReceiveLoopAsync(ClientConnection connection, string playerId, SimulationHost simulation, CancellationToken ct)
     {
         var buffer = new ArrayBufferWriter<byte>();
         var chunk = new byte[4096];
@@ -76,7 +79,32 @@ public static class WebSocketEndpoint
                 case PingMessage ping:
                     await connection.SendAsync(new PongMessage(ping.ClientTime, simulation.Clock.Time), ct);
                     break;
+                case InputMessage input:
+                    var command = MessageMapping.ToInput(input);
+                    simulation.Enqueue(world => world.SetInput(playerId, command));
+                    break;
             }
         }
+    }
+
+    private static HelloMessage Hello(string clientId, string playerId, SimulationHost simulation)
+    {
+        var world = simulation.World;
+        var frames = world.System.Frames.Frames
+            .OrderBy(f => f.Depth)
+            .Select(f => new FrameInfo(
+                f.Id,
+                f.Parent?.Id,
+                MessageMapping.Wire(f.SampleMotion(0).AngularVelocity),
+                world.System.Entries.TryGetValue(f.Id, out var entry) ? entry.Model : null))
+            .ToList();
+        var s = world.Settings;
+        return new HelloMessage(
+            clientId,
+            simulation.Clock.TicksPerSecond,
+            Protocol.Version,
+            playerId,
+            new SystemInfo(world.System.Name, frames),
+            new PlayerInfo(world.SpawnFrame.Id, s.Height, s.Radius, s.EyeOffset, MessageMapping.Wire(world.SpawnPoint.Forward)));
     }
 }

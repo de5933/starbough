@@ -10,7 +10,7 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     [Fact]
-    public async Task Client_receives_hello_then_snapshots()
+    public async Task Client_receives_hello_then_snapshots_with_its_player()
     {
         using var cts = new CancellationTokenSource(Timeout);
         using var socket = await ConnectAsync(cts.Token);
@@ -18,10 +18,47 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
         var hello = await ReceiveJsonAsync(socket, cts.Token);
         Assert.Equal("hello", hello.GetProperty("type").GetString());
         Assert.Equal(60, hello.GetProperty("tickRate").GetInt32());
+        Assert.Equal(2, hello.GetProperty("protocolVersion").GetInt32());
         Assert.False(string.IsNullOrEmpty(hello.GetProperty("clientId").GetString()));
+        Assert.Equal("ring", hello.GetProperty("player").GetProperty("frame").GetString());
+        var playerId = hello.GetProperty("playerId").GetString()!;
 
-        var snapshot = await ReceiveUntilAsync(socket, "snapshot", cts.Token);
-        Assert.True(snapshot.GetProperty("tick").GetInt64() > 0);
+        var player = await ReceivePlayerAsync(socket, playerId, cts.Token);
+        Assert.Equal("ring", player.GetProperty("frame").GetString());
+        Assert.Equal(3, player.GetProperty("up").GetArrayLength());
+        Assert.Equal(3, player.GetProperty("gravity").GetProperty("coriolis").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Input_moves_the_player()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        using var socket = await ConnectAsync(cts.Token);
+        var hello = await ReceiveJsonAsync(socket, cts.Token);
+        var playerId = hello.GetProperty("playerId").GetString()!;
+        var facing = hello.GetProperty("player").GetProperty("facing").GetRawText();
+
+        var first = await ReceiveSnapshotAsync(socket, cts.Token);
+        var before = Position(PlayerIn(first, playerId));
+        var input = Encoding.UTF8.GetBytes(
+            "{\"type\":\"input\",\"forward\":1,\"right\":0,\"up\":0,\"jump\":false,\"interact\":false,\"drop\":false,\"view\":" + facing + "}");
+        for (var i = 0; i < 10; i++)
+        {
+            await socket.SendAsync(input, WebSocketMessageType.Text, true, cts.Token);
+            await Task.Delay(50, cts.Token);
+        }
+
+        // Snapshots queue up on the socket; read until one from after the inputs.
+        var startTime = first.GetProperty("time").GetDouble();
+        JsonElement latest;
+        do
+        {
+            latest = await ReceiveSnapshotAsync(socket, cts.Token);
+        } while (latest.GetProperty("time").GetDouble() < startTime + 0.6);
+
+        var after = Position(PlayerIn(latest, playerId));
+        var moved = Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (after[i] - before[i]) * (after[i] - before[i])));
+        Assert.True(moved > 0.5, $"player should have walked, moved {moved:F2} m");
     }
 
     [Fact]
@@ -49,6 +86,30 @@ public class WebSocketTests(WebApplicationFactory<Program> factory) : IClassFixt
     {
         var client = factory.Server.CreateWebSocketClient();
         return await client.ConnectAsync(new Uri(factory.Server.BaseAddress, "ws"), ct);
+    }
+
+    private static double[] Position(JsonElement entity) =>
+        entity.GetProperty("position").EnumerateArray().Select(e => e.GetDouble()).ToArray();
+
+    private static Task<JsonElement> ReceiveSnapshotAsync(WebSocket socket, CancellationToken ct) =>
+        ReceiveUntilAsync(socket, "snapshot", ct);
+
+    private static JsonElement PlayerIn(JsonElement snapshot, string playerId) =>
+        snapshot.GetProperty("entities").EnumerateArray().Single(e => e.GetProperty("id").GetString() == playerId);
+
+    private static async Task<JsonElement> ReceivePlayerAsync(WebSocket socket, string playerId, CancellationToken ct)
+    {
+        while (true)
+        {
+            var snapshot = await ReceiveSnapshotAsync(socket, ct);
+            foreach (var entity in snapshot.GetProperty("entities").EnumerateArray())
+            {
+                if (entity.GetProperty("id").GetString() == playerId)
+                {
+                    return entity;
+                }
+            }
+        }
     }
 
     private static async Task<JsonElement> ReceiveUntilAsync(WebSocket socket, string type, CancellationToken ct)
