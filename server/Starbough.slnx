@@ -3,6 +3,9 @@
     <Project Path="src/Starbough.Server/Starbough.Server.csproj" />
     <Project Path="src/Starbough.Simulation/Starbough.Simulation.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Starbough.ContentTool/Starbough.ContentTool.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Starbough.Server.Tests/Starbough.Server.Tests.csproj" />
     <Project Path="tests/Starbough.Simulation.Tests/Starbough.Simulation.Tests.csproj" />
