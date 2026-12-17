@@ -17,9 +17,10 @@ public readonly record struct CharacterInput(
     bool Drop,
     Vector3d View,
     Vector3d ViewUp = default,
-    double Thrust = 0)
+    double Thrust = 0,
+    bool Crouch = false)
 {
-    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0);
+    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0, false);
 
     /// <summary>Keeps the newest axes and view, but never loses a one-shot action that has not been consumed yet.</summary>
     public CharacterInput MergeNewer(CharacterInput newer) => newer with
@@ -61,7 +62,7 @@ public sealed record CharacterSettings
     public double UpTurnRate { get; init; } = 2.5;
 
     /// <summary>How far away (from the eye) a crate can be picked up, and how far ahead it is held.</summary>
-    public double PickUpReach { get; init; } = 2.2;
+    public double PickUpReach { get; init; } = 3.0;
     public double HoldDistance { get; init; } = 1.0;
 
     /// <summary>Length of the capsule's inner segment.</summary>
@@ -69,6 +70,14 @@ public sealed record CharacterSettings
 
     /// <summary>Eye position above the body centre, along up.</summary>
     public double EyeOffset => EyeHeight - Height / 2;
+
+    public double CrouchHeight { get; init; } = 1.1;
+    public double CrouchEyeHeight { get; init; } = 0.95;
+    public double CrouchSpeed { get; init; } = 1.8;
+
+    public double HeightFor(bool crouching) => crouching ? CrouchHeight : Height;
+    public double EyeOffsetFor(bool crouching) => crouching ? CrouchEyeHeight - CrouchHeight / 2 : EyeOffset;
+    public double SegmentLengthFor(bool crouching) => HeightFor(crouching) - 2 * Radius;
 }
 
 /// <summary>Pure movement rules for the character controller, independent of the physics engine.</summary>
@@ -143,10 +152,11 @@ public static class CharacterMotor
 
     /// <summary>
     /// How squarely a player at <paramref name="eye"/> looks at <paramref name="point"/>: the cosine of the
-    /// angle off the view, or null if the point is out of <paramref name="reach"/> or more than
-    /// <paramref name="maxAngle"/> radians off the view.
+    /// angle off the view, or null if the point is out of <paramref name="reach"/> or the view misses a
+    /// sphere of <paramref name="targetRadius"/> round it (plus <paramref name="slack"/> radians), so small
+    /// things nearby are easy to target and distant ones need more care.
     /// </summary>
-    public static double? Aim(Vector3d eye, Vector3d view, Vector3d point, double reach, double maxAngle)
+    public static double? Aim(Vector3d eye, Vector3d view, Vector3d point, double reach, double targetRadius = 0.4, double slack = 0.08)
     {
         var offset = point - eye;
         var distance = offset.Length;
@@ -161,6 +171,7 @@ public static class CharacterMotor
         }
 
         var cos = Vector3d.Dot(view.Normalized(), offset / distance);
+        var maxAngle = Math.Atan2(targetRadius, distance) + slack;
         return cos >= Math.Cos(maxAngle) ? cos : null;
     }
 
@@ -194,11 +205,11 @@ public static class CharacterMotor
     /// Walking velocity: the horizontal part approaches <c>wish × WalkSpeed</c> at a bounded acceleration
     /// (strong on the ground, weak in the air); the vertical part is left to gravity.
     /// </summary>
-    public static Vector3d Walk(Vector3d velocity, Vector3d up, Vector3d wish, bool grounded, double dt, CharacterSettings s)
+    public static Vector3d Walk(Vector3d velocity, Vector3d up, Vector3d wish, bool grounded, double dt, CharacterSettings s, double? speed = null)
     {
         var vertical = up * Vector3d.Dot(velocity, up);
         var horizontal = velocity - vertical;
-        var target = wish * s.WalkSpeed;
+        var target = wish * (speed ?? s.WalkSpeed);
         if (!grounded && wish == Vector3d.Zero)
         {
             return velocity; // airborne with no input: ballistic, so jumps curve under Coriolis

@@ -8,7 +8,7 @@ const THRUST_STEP = 1.25;
  * on key-down and consumed once, so a quick tap is never lost between input sends.
  *
  * WASD walk (or thrust when floating) · Shift / Ctrl RCS up / down · wheel RCS strength
- * · Q / E roll · Space jump · F interact · G drop crate · V first / third person.
+ * · Q / E roll · Space jump · C crouch toggle · F interact · G drop crate · V first / third person.
  */
 export class Controls {
   private readonly held = new Set<string>();
@@ -17,6 +17,8 @@ export class Controls {
   private pitch = 0;
   /** Current RCS strength in m/s². */
   thrust = 2;
+  /** Crouch toggle (C). */
+  crouch = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -32,6 +34,7 @@ export class Controls {
       if (e.code === "KeyF") this.pending.interact = true;
       if (e.code === "KeyG") this.pending.drop = true;
       if (e.code === "KeyV") this.pending.toggleView = true;
+      if (e.code === "KeyC") this.crouch = !this.crouch;
     });
     window.addEventListener("keyup", (e) => this.held.delete(e.code));
     window.addEventListener("blur", () => this.held.clear());

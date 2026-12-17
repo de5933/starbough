@@ -98,6 +98,7 @@ export class WorldView {
       if (e.kind === "player" && e.up) {
         const facing = e.id === selfId && selfFacing ? selfFacing : null;
         node.rotationQuaternion = q4(avatarRotation(e.up, facing));
+        node.scaling.y = (e.height ?? height) / height; // crouching squashes the avatar
         node.setEnabled(e.id !== selfId || showSelf);
       } else {
         node.rotationQuaternion = q4(e.orientation);

@@ -32,6 +32,7 @@ public sealed class FramePhysicsSpace : IDisposable
 {
     private readonly BufferPool _pool = new();
     private readonly PhysicsState _state = new();
+    private readonly Dictionary<(float, float), TypedIndex> _capsules = [];
 
     public FramePhysicsSpace(IEnumerable<OrientedBox> staticColliders, int substeps = 4)
     {
@@ -98,6 +99,22 @@ public sealed class FramePhysicsSpace : IDisposable
         _state.Frictionless.Add(handle);
         return handle;
     }
+
+    /// <summary>Swaps a character's capsule for one of a different length (crouching), keeping its pose.</summary>
+    public void SetCapsule(BodyHandle handle, double radius, double length)
+    {
+        var key = ((float)radius, (float)length);
+        if (!_capsules.TryGetValue(key, out var shape))
+        {
+            shape = Simulation.Shapes.Add(new Capsule(key.Item1, key.Item2));
+            _capsules[key] = shape;
+        }
+
+        Simulation.Bodies[handle].SetShape(shape);
+    }
+
+    public void SetPosition(BodyHandle handle, Vector3d position) =>
+        Simulation.Bodies[handle].Pose.Position = ToFloat(position);
 
     public void Remove(BodyHandle handle)
     {

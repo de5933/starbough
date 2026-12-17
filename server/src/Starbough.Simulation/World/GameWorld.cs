@@ -132,7 +132,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching)) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 
@@ -166,12 +166,13 @@ public sealed class GameWorld : IDisposable
         var up = player.Up;
         physics.SetOrientation(player.Body, Quaterniond.FromTo(Vector3d.UnitY, up));
 
-        var footReach = s.Height / 2 + 0.08;
+        var footReach = s.HeightFor(player.Crouching) / 2 + 0.08;
         var hit = physics.RayCast(position, -up, footReach + 0.5, player.Body);
         player.Grounded = hit is { } h && h.Distance <= footReach && Vector3d.Dot(h.Normal, up) > 0.6;
+        position = UpdateCrouch(player, physics, position, up, input.Crouch);
 
         var ladder = space.Layout.Ladders.Select(l => (OrientedBox?)l).FirstOrDefault(l => l!.Value.Contains(position));
-        var eye = position + up * s.EyeOffset;
+        var eye = position + up * s.EyeOffsetFor(player.Crouching);
         var canGrab = ladder is { } l && CharacterMotor.FacesLadder(eye, view, up, l);
 
         // Interact picks the most specific thing: drop what you hold, else pick up the crate you look at,
@@ -239,7 +240,7 @@ public sealed class GameWorld : IDisposable
             else
             {
                 var wish = CharacterMotor.WishDirection(view, up, input.Forward, input.Right);
-                newVelocity = CharacterMotor.Walk(velocity + pushOff, up, wish, player.Grounded, dt, s);
+                newVelocity = CharacterMotor.Walk(velocity + pushOff, up, wish, player.Grounded, dt, s, player.Crouching ? s.CrouchSpeed : null);
                 if (input.Jump && player.Grounded)
                 {
                     newVelocity += up * s.JumpSpeed;
@@ -264,8 +265,41 @@ public sealed class GameWorld : IDisposable
 
         if (input.Drop)
         {
-            DropCrate(player, space, position + up * s.EyeOffset + view * 0.6, velocity);
+            DropCrate(player, space, eye + view * 0.6, velocity);
         }
+    }
+
+    /// <summary>
+    /// Crouches or stands to match <paramref name="wantCrouch"/>. On the ground the feet stay put (the body
+    /// centre moves); standing up waits until there is headroom. Returns the (possibly moved) body centre.
+    /// </summary>
+    private Vector3d UpdateCrouch(Player player, FramePhysicsSpace physics, Vector3d position, Vector3d up, bool wantCrouch)
+    {
+        var s = Settings;
+        if (wantCrouch == player.Crouching)
+        {
+            return position;
+        }
+
+        var shift = (s.Height - s.CrouchHeight) / 2;
+        if (!wantCrouch)
+        {
+            var needed = s.CrouchHeight / 2 + 2 * shift + 0.05;
+            if (physics.RayCast(position, up, needed, player.Body) is not null)
+            {
+                return position; // no room to stand
+            }
+        }
+
+        player.Crouching = wantCrouch;
+        physics.SetCapsule(player.Body, s.Radius, s.SegmentLengthFor(wantCrouch));
+        if (player.Grounded)
+        {
+            position += up * (wantCrouch ? -shift : shift);
+            physics.SetPosition(player.Body, position);
+        }
+
+        return position;
     }
 
     /// <summary>The crate the player looks at most squarely, within reach, or null.</summary>
@@ -281,7 +315,7 @@ public sealed class GameWorld : IDisposable
             }
 
             var (p, _, _) = space.Physics.GetState(crate.Body);
-            if (CharacterMotor.Aim(eye, view, p, Settings.PickUpReach, 0.35) is { } aim && aim > bestAim)
+            if (CharacterMotor.Aim(eye, view, p, Settings.PickUpReach) is { } aim && aim > bestAim)
             {
                 best = crate;
                 bestAim = aim;

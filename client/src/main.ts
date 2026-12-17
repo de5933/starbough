@@ -94,6 +94,7 @@ function sendInput(): void {
     view,
     viewUp: cameraUp,
     thrust: controls.thrust,
+    crouch: controls.crouch,
   });
 }
 setInterval(sendInput, 1000 / 30);
@@ -124,7 +125,7 @@ engine.runRenderLoop(() => {
     }
     lastUp = up;
 
-    const eye = add(self.position, scale(up, hello.player.eyeOffset));
+    const eye = add(self.position, scale(up, self.eyeOffset ?? hello.player.eyeOffset));
     const camera = thirdPerson ? add(add(eye, scale(view, -4)), scale(cameraUp, 0.6)) : eye;
     world.setCamera(camera, cameraRotation(view, cameraUp));
     world.setFrameSpin(frameSpin(hello, self.frame), snapshots.latest?.time ?? 0);
@@ -157,7 +158,7 @@ function hudText(self: EntityState | undefined, entities: EntityState[]): string
   const total = length(g.total);
   lines.push(
     `frame   ${self.frame}   ω ${spin.toFixed(4)} rad/s (${((spin * 60) / (2 * Math.PI)).toFixed(2)} rpm)`,
-    `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}   ${thirdPerson ? "3rd" : "1st"} person`,
+    `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}${self.crouching ? " crouching" : ""}   ${thirdPerson ? "3rd" : "1st"} person`,
     `r       ${fmt(axisDistance, 1)} m from spin axis`,
     `g       ${fmt(total)} m/s²  = ${(total / 9.80665).toFixed(3)} g`,
     `  centrifugal ${fmt(length(g.centrifugal))}   ω²r ${fmt(spin * spin * axisDistance)}`,

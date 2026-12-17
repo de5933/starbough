@@ -25,10 +25,11 @@ Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radi
 |---|---|
 | WASD, mouse | Walk and look (WASD thrusts when floating) |
 | Space | Jump |
+| C | Crouch (toggle): lower eye, slower walk; you stand up again only where there is headroom |
 | Shift / Ctrl | RCS thrusters up / down |
 | Mouse wheel | RCS strength (0.1 to 20 m/s²; above about 9.7 lifts you off the deck) |
 | Q / E | Roll counterclockwise / clockwise (free in zero g; springs back when walking) |
-| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 2 m to pick it up, press F again to drop it. |
+| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 3 m to pick it up, press F again to drop it. |
 | G | Drop a crate. A red disc marks the point straight "down"; the crate lands antispinward of it (Coriolis). |
 | V | First / third person |
 

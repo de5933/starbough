@@ -30,6 +30,8 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
     public bool Grounded { get; internal set; }
     public OrientedBox? Ladder { get; internal set; }
 
+    public bool Crouching { get; internal set; }
+
     /// <summary>The crate this player is holding, if any.</summary>
     public Crate? Carrying { get; internal set; }
 
@@ -65,6 +67,7 @@ public sealed record EntityState(
     PlayerView? Player,
     CrateView? Crate);
 
-public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity);
+/// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.</summary>
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset);
 
 public sealed record CrateView(Vector3d Size, Vector3d? Plumb);

@@ -54,6 +54,10 @@ export interface EntityState {
   grounded?: boolean;
   /** What the interact key would do right now, e.g. "Climb ladder". Absent when nothing. */
   interaction?: string;
+  crouching?: boolean;
+  /** Current body height and eye offset above the body centre (they shrink when crouching). */
+  height?: number;
+  eyeOffset?: number;
   gravity?: GravityInfo;
   // Crates
   size?: Vec3;
@@ -97,6 +101,8 @@ export interface InputMessage {
   view: Vec3;
   viewUp: Vec3;
   thrust: number;
+  /** Held state: the client toggles it with C. */
+  crouch: boolean;
 }
 
 export type ClientMessage = PingMessage | InputMessage;
@@ -146,6 +152,9 @@ function parseEntity(v: unknown): EntityState | null {
   if (isString(v.mode) && MODES.includes(v.mode)) entity.mode = v.mode as CharacterMode;
   if (typeof v.grounded === "boolean") entity.grounded = v.grounded;
   if (isString(v.interaction)) entity.interaction = v.interaction;
+  if (typeof v.crouching === "boolean") entity.crouching = v.crouching;
+  if (isNumber(v.height)) entity.height = v.height;
+  if (isNumber(v.eyeOffset)) entity.eyeOffset = v.eyeOffset;
   const gravity = parseGravity(v.gravity);
   if (gravity) entity.gravity = gravity;
   if (isVec3(v.size)) entity.size = v.size;

@@ -219,6 +219,45 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void Crouching_lowers_the_body_keeping_the_feet_on_the_deck_and_standing_restores_it()
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.5);
+        var standing = AxisDistance(State(world, "p").Position);
+
+        Run(world, 0.5, () => world.SetInput("p", CharacterInput.None with { Crouch = true, View = world.SpawnPoint.Forward }));
+        var crouched = State(world, "p");
+        Assert.True(crouched.Player!.Crouching);
+        Assert.True(crouched.Player.Grounded);
+        Assert.Equal(world.Settings.CrouchHeight, crouched.Player.Height);
+        Assert.InRange(AxisDistance(crouched.Position) - standing, 0.32, 0.38); // centre dropped (H − Hc)/2 = 0.35 m
+
+        Run(world, 0.5, () => world.SetInput("p", CharacterInput.None with { Crouch = false, View = world.SpawnPoint.Forward }));
+        Assert.False(State(world, "p").Player!.Crouching);
+        Assert.InRange(AxisDistance(State(world, "p").Position), standing - 0.02, standing + 0.02);
+    }
+
+    [Fact]
+    public void Crate_can_be_picked_up_without_pixel_perfect_aim()
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.3);
+        var forward = world.SpawnPoint.Forward;
+        var up = State(world, "p").Player!.Up;
+        world.SetInput("p", CharacterInput.None with { Drop = true, View = forward });
+        Run(world, 2);
+
+        var crate = world.Snapshot().Single(e => e.Kind == EntityKind.Crate);
+        var eye = State(world, "p").Position + up * world.Settings.EyeOffset;
+        var exact = (crate.Position - eye).Normalized();
+        var sloppy = Quaterniond.FromAxisAngle(up, 0.15).Rotate(exact); // ~9° off to the side
+        Run(world, 0.1, () => world.SetInput("p", CharacterInput.None with { View = sloppy }));
+        Assert.Equal("Pick up crate", State(world, "p").Player!.Interaction);
+    }
+
+    [Fact]
     public void Player_at_spawn_is_not_offered_the_ladder()
     {
         using var world = CreateWorld();
