@@ -38,7 +38,7 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 
 Ctrl+W and similar browser shortcuts can't be captured by the page; avoid them while holding Ctrl.
 
-The gizmo in the top right shows the star system's axes as you are facing them, in Blender's colours (X red, Y green, Z blue); +Z is stellar north, the side from which the planets appear to orbit clockwise. Labelled discs are the positive ends, faint rings the negative ends.
+The gizmo in the top right shows a set of axes as you are facing them, in Blender's colours (X red, Y green, Z blue); labelled discs are the positive ends, faint rings the negative ends. Click it (press Esc first to release the mouse) to switch between the star system's axes, where +Z is stellar north (the side from which the planets appear to orbit clockwise), and the local frame's: the ring's (Z along its spin axis) or the ship's (Y fore). The caption says which. The yellow arrow is your felt acceleration (the HUD's `g`: the way things fall), labelled in gees, such as `1.0g` on the deck; weightless, the label sits in the centre.
 
 The HUD shows the frame you're in, felt gravity split into terms (thrust, centrifugal vs ω²r, Coriolis vs 2ωv, Euler) and, on the ring, your distance from the spin axis.
 

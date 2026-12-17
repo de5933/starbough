@@ -151,7 +151,7 @@ engine.runRenderLoop(() => {
     const camera = thirdPerson ? add(add(eye, scale(view, -zoom)), scale(cameraUp, 0.15 * zoom)) : eye;
     const rotation = cameraRotation(view, cameraUp);
     world.setCamera(camera, rotation);
-    axes.draw(here.orientation, rotation); // the system's axes as you see them; +Z is stellar north
+    axes.draw(here.orientation, rotation, self.frame, self.gravity?.total ?? null);
     const relative = new Map<string, Pose>();
     for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
     world.setFramePoses(relative);

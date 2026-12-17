@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDENTITY, type Quat, type Vec3 } from "../math/vec";
 import { cameraRotation } from "../world/look";
-import { systemAxesInView } from "./axes";
+import { formatGees, inView, localAxesInView, systemAxesInView } from "./axes";
 
 const H = Math.SQRT1_2;
 
@@ -36,5 +36,30 @@ describe("systemAxesInView", () => {
     const frameToRoot: Quat = [H, 0, 0, H];
     const [, , z] = systemAxesInView(frameToRoot, cameraRotation([0, 1, 0], [0, 0, 1]));
     close(z, [0, 0, -1]); // looking fore is looking north
+  });
+});
+
+describe("localAxesInView", () => {
+  it("ignores the frame's orientation: looking along the frame's +X with +Z up puts its Z up", () => {
+    const [x, , z] = localAxesInView(cameraRotation([1, 0, 0], [0, 0, 1]));
+    close(x, [0, 0, -1]);
+    close(z, [0, 1, 0]);
+  });
+});
+
+describe("inView", () => {
+  it("shows gravity pointing down the screen when looking level", () => {
+    // Standing on the ring deck at +y: gravity is outward (+y), up is −y; looking spinward (−x).
+    const camera = cameraRotation([-1, 0, 0], [0, -1, 0]);
+    close(inView(camera, [0, 9.8, 0]), [0, -9.8, 0]);
+  });
+});
+
+describe("formatGees", () => {
+  it("labels in gees, with two decimals below 1 g", () => {
+    expect(formatGees(9.80665 * 1.2)).toBe("1.2g");
+    expect(formatGees(9.80665)).toBe("1.0g");
+    expect(formatGees(1.18)).toBe("0.12g");
+    expect(formatGees(0)).toBe("0.00g");
   });
 });
