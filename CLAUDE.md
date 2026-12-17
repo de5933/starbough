@@ -8,7 +8,7 @@
 - Server tests: `cd server && dotnet test`
 - Client: `cd client && npm install && npm run dev` (http://localhost:5173, proxies `/ws` to the server)
 - Client checks: `npm run typecheck`, `npm test`, `npm run build`
-- Regenerate the placeholder ring: `cd server && dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb`
+- Regenerate the placeholder models: `cd server && dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb` (and `-- ship ../content/models/ship.glb`)
 
 ## Rules
 
@@ -17,7 +17,7 @@
 - Physics and frame math need unit tests against analytic results.
 - Gravity regions are data on frames, never hard-coded. Asteroid behaviour must fall out of the mascon model, not be special-cased.
 - Wire protocol changes must update both `server/src/Starbough.Server/Networking/Messages.cs` and `client/src/net/protocol.ts`.
-- Content lives in `content/`; server and client load the same `.glb` files. Node suffixes: `-col` / `-colonly` colliders, `-ladder` climbable volumes; empty nodes are markers (e.g. `Spawn`). See `content/README.md`.
+- Content lives in `content/`; server and client load the same `.glb` files. Node suffixes: `-col` / `-colonly` colliders, `-ladder` climbable volumes, `-bounds` the volume a frame owns; empty nodes are markers (e.g. `Spawn`, `Crate.*`). See `content/README.md`.
 - Coordinates are right-handed on both sides (the client sets `scene.useRightHandedSystem`). Rotating frames spin about their local +Z.
 - All tooling must be free. Ask before adding paid dependencies.
 - Units: metres, seconds, kilograms.

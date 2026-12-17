@@ -40,6 +40,15 @@ Confirmed in M1, using `BepuPhysics 2.5.0-beta.33` (the 2.5 line is the maintain
 - Per-body gravity works: the pose-integrator callback evaluates the frame's `GravityField` at each body's own position and velocity every substep, so Coriolis is included. A free fall at 60 Hz with 4 substeps lands within 3% of the analytic deflection; a crate dropped on the deck lands antispinward as predicted.
 - Bepu has no built-in character controller (its demo one is sample code). M1 uses a small custom one (`Characters/CharacterMotor` + `World/GameWorld`): a frictionless capsule with locked rotation, oriented to "up" each tick, velocity-driven walking, a ray cast for ground, ladder and zero-g modes, and RCS thrust (player-set strength, clamped server-side). Up follows −(static apparent gravity) at a bounded turn rate; when floating it follows the client's rolled camera up instead. The server reports what the interact key would do (`interaction`), so the on-screen prompt and the key always agree.
 - Caveat: decks built from flat box segments have a slight crown in each segment, so spheres roll; boxes and capsules are fine.
+- Bodies asleep on a deck would stay asleep when the deck's motion changes under them, so the world wakes a frame's bodies whenever its acceleration or spin (in its own axes) changes from the last tick.
+
+### Ships and reparenting (M2)
+
+- `Frames/ProfileMotion`: a flight plan of segments, each with constant linear and angular acceleration in the parent's axes (`MotionSegment.Burn`, `Coast`, and `Turn`, a rest-to-rest bang-bang rotation). Each segment is analytic, so a ship is still a pure function of time; a repeating plan must close (checked on load). Turns are about a fixed axis per segment, so they integrate exactly. In a frame on such a plan, gravity's translational (−a), centrifugal, Euler (−ω̇ × r) and Coriolis terms all come from the same `GravityField`. A test checks that, together, they keep a free body on its inertial straight line through a burn cut-off and a flip.
+- The sample ship docks on the ring's axis at the hub port, in the non-rotating `station` frame. Its plan: 120 s docked, burn out at 0.5 g, flip, burn back through zero, flip, burn to a stop at the dock (220 s; farthest point ≈ 2.9 km). Cargo settles when the burn starts and slides under the flip's Euler force.
+- Membership: each walkable frame's model can declare `-bounds` volumes. After each step the world asks `FrameMembership.Choose` where every entity belongs: a bounded frame nested inside its current one that contains it; else its current frame while that still contains it (overlapping bounds at a dock give hysteresis); else the deepest bounded frame that contains it; else the nearest unbounded ancestor (open space). `station` is walkable with no model: open space.
+- Reparenting converts the body's full rigid state (position, velocity, orientation, angular velocity) exactly with `FrameTree.Convert`, then moves it to the new frame's physics space. A player takes a carried crate along; ladders and plumb points stay behind.
+- Limitation: a body collides only with its own frame's geometry, so near a dock the two frames' colliders must line up (the ring's port and the ship's airlock tube are the same size, and the bounds overlap there). A body in open space passes through hulls until it enters their bounds.
 
 ## Orbits
 
@@ -53,13 +62,13 @@ Floating origin centred on the local player, logarithmic depth, and a scaled bac
 
 Server is authoritative. Messages are JSON with a `type` discriminator (see `Networking/Messages.cs` and `client/src/net/protocol.ts`). Positions go over the wire relative to the entity's frame.
 
-Protocol v2 (M1): `hello` carries your player id, the frame tree and your body size; `snapshot` (30 Hz) carries every entity with players' up, mode and felt gravity terms; the client sends `input` (axes, one-shot actions, look direction) at 30 Hz. The client renders 70 ms behind the newest snapshot, interpolating, in the player's frame: the habitat is static and the stars turn at −Ω. No client prediction yet.
+Protocol v3 (M2): `hello` carries your player id, the frame tree (with models) and your body size; `snapshot` (30 Hz) carries every frame's pose relative to its parent, and every entity, with players' up, mode and felt gravity terms (including thrust and Euler); the client sends `input` (axes, one-shot actions, look direction) at 30 Hz, naming the frame its view vectors are in, since the client learns of a reparent a round trip late and the server turns them. The client renders 70 ms behind the newest snapshot, interpolating entities and frame poses, in the player's frame: each frame's node is placed relative to it, the player's own frame is static, and the stars take the root's orientation. On a reparent, the camera is carried into the new frame's axes. No client prediction yet.
 
 ## Milestones
 
-- **M0** Scaffold (this). Server ↔ client over WebSocket, CI.
-- **M1** One ring, one player: spin gravity, Coriolis tests.
-- **M2** A ship: thrust gravity, sliding crates, reparenting.
+- **M0** Scaffold. Server ↔ client over WebSocket, CI.
+- **M1** One ring, one player: spin gravity, Coriolis tests. Done.
+- **M2** A ship: thrust gravity, sliding crates, reparenting. Done.
 - **M3** System scale: orbiting frames, floating origin.
 - **M4** Surfaces: base globe and one settlement.
 - **M5** Multiple local players.

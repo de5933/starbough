@@ -21,6 +21,8 @@ npm run dev
 
 Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radius, 1 g at the deck). Click to capture the mouse.
 
+A ship docks at the hub's north port on the spin axis. To board, climb the spoke ladder to the hub, float to the square port in the hub's north wall (the +Z end, along the axis), and drift through the airlock into the ship's hold. The ship runs a 220 s loop, starting when the server starts: 120 s docked, then it burns away at 0.5 g (down is aft, so you can walk its decks), flips end over end (loose cargo slides), burns back and docks again. If you're still in the hub or the airlock when it leaves, you float out into open space; RCS thrust gets you home.
+
 | Key | Action |
 |---|---|
 | WASD, mouse | Walk and look (WASD thrusts when floating) |
@@ -35,11 +37,11 @@ Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radi
 
 Ctrl+W and similar browser shortcuts can't be captured by the page; avoid them while holding Ctrl.
 
-The HUD shows your distance from the spin axis, felt gravity (centrifugal vs ω²r) and the Coriolis term (vs 2ωv).
+The HUD shows the frame you're in, felt gravity split into terms (thrust, centrifugal vs ω²r, Coriolis vs 2ωv, Euler) and, on the ring, your distance from the spin axis.
 
 ## Layout
 
 - `server/` – .NET solution (`Starbough.Simulation`, `Starbough.Server`, tests)
 - `client/` – Vite + Babylon.js client
-- `content/` – system definitions and `.glb` models (`server/tools/Starbough.ContentTool` generates the placeholder ring)
+- `content/` – system definitions and `.glb` models (`server/tools/Starbough.ContentTool` generates the placeholder ring and ship)
 - `docs/` – design docs
