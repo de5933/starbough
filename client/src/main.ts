@@ -9,7 +9,7 @@ import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
 import { Notice, rcsNotice, warpAtLimit, warpNotice } from "./ui/notices";
 import { WorldMenu } from "./ui/worldMenu";
-import { bodyImpostors } from "./world/bodies";
+import { bodiesUnderfoot, bodyImpostors } from "./world/bodies";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
 import { SnapshotBuffer } from "./world/interpolation";
 import { orbitPaths } from "./world/orbits";
@@ -202,7 +202,7 @@ engine.runRenderLoop(() => {
     world.setStars(conjugate(here.orientation));
     lights = starlight(hello.system.frames, poses, self.frame, camera);
     const impostors = bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame));
-    world.setBodies(impostors);
+    world.setBodies(impostors, bodiesUnderfoot(hello.system.frames, self.frame));
     skyLabels.draw(
       controls.labels ? labelTargets(hello, impostors, lights) : [],
       controls.orbits ? orbitPaths(hello.system.frames, poses, here, camera) : [],

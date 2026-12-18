@@ -80,13 +80,24 @@ public class SystemDefinitionTests
         Assert.Null(system.Entries["ship"].Body);
     }
 
+    [Fact]
+    public void Reads_a_body_s_surface_colour()
+    {
+        var system = SystemDefinition.Parse("""
+            { "name": "x", "frames": [ { "id": "s" }, { "id": "rock", "parent": "s", "body": { "radius": 1e6, "colour": [0.36, 0.34, 0.33] } } ] }
+            """);
+        Assert.Equal([0.36, 0.34, 0.33], system.Entries["rock"].Body!.Colour);
+    }
+
     [Theory]
     [InlineData("""{ "radius": 0 }""")]
     [InlineData("""{ "radius": -1 }""")]
     [InlineData("""{ "radius": 1, "luminosity": -1 }""")]
     [InlineData("""{ "radius": 1, "luminosity": 1, "temperature": 0 }""")]
     [InlineData("""{ "radius": 1, "luminosity": 1, "temperature": -300 }""")]
-    public void Rejects_bodies_with_bad_sizes_luminosity_or_temperature(string body)
+    [InlineData("""{ "radius": 1, "colour": [0.5, 0.5] }""")]
+    [InlineData("""{ "radius": 1, "colour": [0.5, 1.5, 0.5] }""")]
+    public void Rejects_bodies_with_bad_sizes_luminosity_temperature_or_colour(string body)
     {
         var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""
             { "name": "x", "frames": [ { "id": "s" }, { "id": "rock", "parent": "s", "body": {{body}} } ] }

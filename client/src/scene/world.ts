@@ -26,7 +26,7 @@ import { blackbodyColour } from "../world/blackbody";
 import type { BodyImpostor } from "../world/bodies";
 import type { Pose } from "../world/frames";
 import type { Starlight } from "../world/sunlight";
-import { BodyView, NON_BODY_LAYERS } from "./bodies";
+import { BodyView, GROUND_LAYER, NON_BODY_LAYERS } from "./bodies";
 import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
 import { mergeModel } from "./mergeModel";
@@ -118,7 +118,8 @@ export class WorldView {
     fill.intensity = 0.1;
     fill.groundColor = new Color3(0.25, 0.25, 0.3);
     fill.specular = Color3.Black(); // a fill has no highlight
-    fill.includeOnlyWithLayerMask = NON_BODY_LAYERS; // planets' night sides stay dark
+    // Planets' night sides stay dark, but for the one underfoot: it gets the same fill as the ground it continues.
+    fill.includeOnlyWithLayerMask = NON_BODY_LAYERS | GROUND_LAYER;
 
     // A torch beam: warm-white, bright in the middle and fading smoothly (cos^16: half strength ~17° off the axis, all
     // but gone by the 90° cone's edge, so no rim), reaching ~40 m.
@@ -192,10 +193,12 @@ export class WorldView {
         continue;
       }
       // Glass (alpha-blended) neither casts nor takes shadows, nor hides the sun's lens flare: sunlight
-      // falls through the windows and canopies, and you can see the sun through them.
+      // falls through the windows and canopies, and you can see the sun through them. A pane's opaque outer
+      // face (`*Outside`) takes shadows but likewise lets the sun through.
       if (mesh.material?.needAlphaBlendingForMesh(mesh)) continue;
-      mesh.isBlocker = true; // opaque: hides the sun's lens flare
       mesh.receiveShadows = true;
+      if (mesh.material?.name.endsWith("Outside")) continue;
+      mesh.isBlocker = true; // opaque: hides the sun's lens flare
       this.addSunCaster(mesh);
     }
 
@@ -366,9 +369,9 @@ export class WorldView {
     this.effects.setSuns([]);
   }
 
-  /** Shows the system's bodies (see world/bodies.ts), in the order given (far to near). */
-  setBodies(impostors: readonly BodyImpostor[]): void {
-    this.bodies.update(impostors);
+  /** Shows the system's bodies (see world/bodies.ts), in the order given (far to near); `underfoot`: see BodyView. */
+  setBodies(impostors: readonly BodyImpostor[], underfoot?: ReadonlySet<string>): void {
+    this.bodies.update(impostors, underfoot);
   }
 
   /** Places every frame, given its pose relative to the player's frame. */

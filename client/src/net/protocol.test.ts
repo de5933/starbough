@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 13,
+  protocolVersion: 14,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -89,6 +89,9 @@ describe("parseServerMessage", () => {
     expect(parseServerMessage(JSON.stringify(withBody({ luminosity: 1 })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, luminosity: 1, temperature: 0 })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1 })))).not.toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.36, 0.34, 0.33] })))).not.toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.5, 0.5] })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.5, 1.5, 0.5] })))).toBeNull();
   });
 
   it("rejects a hello without the world list or travel points (older servers)", () => {

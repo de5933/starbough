@@ -24,6 +24,8 @@ Server and client read the same file; behaviour comes from node names.
 
 A material whose name ends in `Glow` (e.g. `LampGlow`) is drawn lit from within, bright enough to bloom: lamp heads, beacons.
 
+A material whose name ends in `Outside` (e.g. `GlassOutside`) is a window's outer face: drawn opaque, but it casts no sun shadow and doesn't hide the sun, so sunlight still falls through the window. The content tool draws each window as one flat, single-sided quad per side (see-through glass facing in, `…Outside` facing out), with the pane's full thickness kept as a `-colonly` box for collision.
+
 Apart from `-colmesh`, colliders and volumes are read as **oriented boxes**: the mesh's local bounds times the node's world transform. In Blender: add a cube, scale and rotate it in object mode, name it `Room-colonly`. Use `-colmesh` only where boxes won't do: a mesh costs more to collide with than a few boxes.
 
 Coordinates are right-handed metres in the owning frame. The system frame's +Z is stellar north: seen from +Z, planets orbit clockwise. Rotating frames spin about local +Z, so a ring's deck lies around the Z axis. Ships thrust along local +Y, so under thrust "down" is −Y and decks stack along Y.

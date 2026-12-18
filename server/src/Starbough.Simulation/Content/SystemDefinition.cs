@@ -39,9 +39,11 @@ public sealed record OrbitEntry(double? Gm = null);
 /// A sphere centred on the frame's origin, for light and shadow: <c>radius</c> (m) and, if it shines, its
 /// <c>luminosity</c> (W) and the effective <c>temperature</c> (K) that sets its light's colour (a Sun-like 5,772 K when
 /// left out). A body without luminosity only occludes. It has no gravity: give the frame a gravity source for that.
-/// <c>name</c> is what the client labels it with (the frame id if left out).
+/// <c>name</c> is what the client labels it with (the frame id if left out). <c>colour</c> is its surface's base colour
+/// (linear RGB, 0–1, as a glTF material's base colour): give it the colour of the ground in the body's surface models,
+/// so the planet seen past a site's edge matches the site.
 /// </summary>
-public sealed record BodyEntry(double Radius, double? Luminosity = null, double? Temperature = null, string? Name = null);
+public sealed record BodyEntry(double Radius, double? Luminosity = null, double? Temperature = null, string? Name = null, double[]? Colour = null);
 
 /// <summary>
 /// A scripted flight plan (see <see cref="ProfileMotion"/>), starting from the frame's position, velocity,
@@ -127,9 +129,10 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
             }
 
             if (ready.Body is { } body && (!(body.Radius > 0) || double.IsInfinity(body.Radius) || body.Luminosity is < 0 or double.NaN or double.PositiveInfinity
-                || body.Temperature is <= 0 or double.NaN or double.PositiveInfinity))
+                || body.Temperature is <= 0 or double.NaN or double.PositiveInfinity
+                || body.Colour is { } colour && (colour.Length != 3 || colour.Any(c => !(c >= 0 && c <= 1)))))
             {
-                throw new InvalidDataException($"Frame '{ready.Id}': a body needs a positive radius, a non-negative luminosity and a positive temperature");
+                throw new InvalidDataException($"Frame '{ready.Id}': a body needs a positive radius, a non-negative luminosity, a positive temperature and a colour of three values from 0 to 1");
             }
 
             var parent = ready.Parent is null ? null : frames[ready.Parent];

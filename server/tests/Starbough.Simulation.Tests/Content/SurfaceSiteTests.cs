@@ -23,6 +23,18 @@ public class SurfaceSiteTests
     private static double RampTopZ => CorridorEndZ + HallFloor / Math.Tan(10 * Math.PI / 180);
 
     [Fact]
+    public void The_planet_is_drawn_in_the_colour_of_the_sites_ground()
+    {
+        var model = SharpGLTF.Schema2.ModelRoot.Load(ContentPaths.Model("ereshkigal-site.glb"));
+        var ground = model.LogicalNodes.Single(n => n.Name == "Terrain-colmesh").Mesh.Primitives.Single().Material;
+        var colour = ground.FindChannel("BaseColor")!.Value.Color;
+        var body = Enlil.Entries["ereshkigal"].Body!.Colour!;
+        Assert.Equal(colour.X, body[0], 3);
+        Assert.Equal(colour.Y, body[1], 3);
+        Assert.Equal(colour.Z, body[2], 3);
+    }
+
+    [Fact]
     public void The_site_frame_sits_on_the_planets_surface_with_up_pointing_straight_out()
     {
         var site = FrameKinematics.Of(Enlil.Frames["ereshkigal-site"], 0);

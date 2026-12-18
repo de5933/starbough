@@ -3,7 +3,15 @@ using System.Numerics;
 namespace Starbough.ContentTool;
 
 /// <summary>A box node: unit cube scaled to <see cref="Size"/>. Name suffixes follow content/README.md.</summary>
-public sealed record BoxNode(string Name, string Material, Vector3 Position, Quaternion Rotation, Vector3 Size);
+public sealed record BoxNode(string Name, string Material, Vector3 Position, Quaternion Rotation, Vector3 Size)
+{
+    /// <summary>
+    /// For a pane (a box of see-through material, such as a window): the model-space direction of the side it is seen
+    /// through from, along its thinnest axis. <see cref="GlbWriter"/> draws a pane flat, see-through from this side
+    /// and opaque from the other. Unused for opaque boxes.
+    /// </summary>
+    public Vector3 Inside { get; init; }
+}
 
 /// <summary>An empty node (spawn points and other markers).</summary>
 public sealed record MarkerNode(string Name, Vector3 Position, Quaternion Rotation);

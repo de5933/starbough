@@ -96,7 +96,7 @@ public static class RingLayout
             if (floorWindows.Contains(i))
             {
                 AddPanelWithHole(boxes, $"Floor.{i:000}", stripe, a, p.DeckRadius + Shell, floorLen, p.DeckWidth + 2 * Shell,
-                    FloorWindowLength, FloorWindowWidth, thickness: 2 * Shell, pane: $"FloorWindow.{i:000}-col");
+                    FloorWindowLength, FloorWindowWidth, thickness: 2 * Shell, pane: $"FloorWindow.{i:000}-col", inside: Inward(a));
             }
             else
             {
@@ -125,11 +125,11 @@ public static class RingLayout
             var ceilCentre = ceilingR - Shell / 2;
             if (i == spokeDeckIndex)
             {
-                AddPanelWithHole(boxes, $"Ceiling.{i:000}", "Ceiling", a, ceilCentre, ceilLen, p.DeckWidth, shaftWidth, shaftDepth);
+                AddPanelWithHole(boxes, $"Ceiling.{i:000}", "Ceiling", a, ceilCentre, ceilLen, p.DeckWidth, shaftWidth, shaftDepth, inside: Radial(a));
             }
             else
             {
-                boxes.Add(Box($"Ceiling.{i:000}-col", "Ceiling", a, ceilCentre, 0, 0, new Vector3(ceilLen, Shell, p.DeckWidth)));
+                boxes.Add(Box($"Ceiling.{i:000}-col", "Ceiling", a, ceilCentre, 0, 0, new Vector3(ceilLen, Shell, p.DeckWidth)) with { Inside = Radial(a) });
             }
         }
 
@@ -313,11 +313,15 @@ public static class RingLayout
 
     /// <summary>
     /// A panel in the local tangential/axial plane with a centred rectangular hole, as four boxes, and
-    /// optionally a glass pane named <paramref name="pane"/> filling the hole.
+    /// optionally a glass pane named <paramref name="pane"/> filling the hole. A see-through panel or pane is seen
+    /// through from <paramref name="inside"/> (see <see cref="BoxNode.Inside"/>).
     /// </summary>
     private static void AddPanelWithHole(List<BoxNode> boxes, string name, string material, float angle, float radius,
-        float length, float width, float holeLength, float holeWidth, float thickness = Shell, string? pane = null)
+        float length, float width, float holeLength, float holeWidth, float thickness = Shell, string? pane = null, Vector3 inside = default)
     {
+        BoxNode Box(string n, string m, float angle, float radius, float z, float t, Vector3 size) =>
+            RingLayout.Box(n, m, angle, radius, z, t, size) with { Inside = inside };
+
         var sideZ = (width - holeWidth) / 2;
         foreach (var side in new[] { -1, 1 })
         {
@@ -359,6 +363,7 @@ public static class RingLayout
         Panel($"Wall{side}.{i:000}Aft-col", "Wall", head, sill, -length / 2, -half);
         Panel($"Wall{side}.{i:000}Fore-col", "Wall", head, sill, half, length / 2);
         Panel($"Window{side}.{i:000}-col", "Glass", head, sill, -half, half);
+        boxes[^1] = boxes[^1] with { Inside = -MathF.Sign(z) * Vector3.UnitZ }; // toward the deck's centre line
     }
 
     private static BoxNode Box(string name, string material, float angle, float radius, float z, float tangentialOffset, Vector3 size)

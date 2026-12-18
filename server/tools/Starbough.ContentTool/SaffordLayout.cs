@@ -163,11 +163,11 @@ public static class SaffordLayout
             var capWidth = 2 * SaffordTube.VertexHalfWidth(n, 0) + 2 * Shell;
             if (SpokeAt(s) is not null)
             {
-                AddPanelWithHole(boxes, $"Cap.{s.Index:000}", "Ceiling", a, SaffordTube.AnchorRadius - Shell / 2, capLength, capWidth, shaftWidth, SpokeDepth);
+                AddPanelWithHole(boxes, $"Cap.{s.Index:000}", "Ceiling", a, SaffordTube.AnchorRadius - Shell / 2, capLength, capWidth, shaftWidth, SpokeDepth, inside: Radial(a));
             }
             else
             {
-                boxes.Add(Box($"Cap.{s.Index:000}-col", "Ceiling", a, SaffordTube.AnchorRadius - Shell / 2, 0, 0, new Vector3(capLength, Shell, capWidth)));
+                boxes.Add(Box($"Cap.{s.Index:000}-col", "Ceiling", a, SaffordTube.AnchorRadius - Shell / 2, 0, 0, new Vector3(capLength, Shell, capWidth)) with { Inside = Radial(a) });
             }
 
             for (var k = 0; k < n; k++)
@@ -187,7 +187,7 @@ public static class SaffordLayout
                 else if (k == n - 1 && floorWindows.Contains(s.Index))
                 {
                     AddPanelWithHole(boxes, name, plateMaterial, a, plateCentre, plateLength, plateWidth, FloorWindowLength, FloorWindowWidth, Plate,
-                        pane: $"FloorWindow.{s.Index:000}-col");
+                        pane: $"FloorWindow.{s.Index:000}-col", inside: Inward(a));
                 }
                 else
                 {
@@ -363,7 +363,7 @@ public static class SaffordLayout
                 new Vector3(solid, length, Shell)));
         }
 
-        boxes.Add(new BoxNode($"Window{tag}.{k:00}.{s.Index:000}-col", "Glass", mid, rotation, new Vector3(WindowLength, length, Shell)));
+        boxes.Add(new BoxNode($"Window{tag}.{k:00}.{s.Index:000}-col", "Glass", mid, rotation, new Vector3(WindowLength, length, Shell)) { Inside = -normal });
     }
 
     /// <summary>
@@ -590,9 +590,16 @@ public static class SaffordLayout
         }
     }
 
+    /// <summary>
+    /// A panel with a centred rectangular hole, as four boxes, and optionally a glass pane named
+    /// <paramref name="pane"/> filling it. A see-through panel or pane is seen through from <paramref name="inside"/>.
+    /// </summary>
     private static void AddPanelWithHole(List<BoxNode> boxes, string name, string material, float angle, float radius,
-        float length, float width, float holeLength, float holeWidth, float thickness = Shell, string? pane = null)
+        float length, float width, float holeLength, float holeWidth, float thickness = Shell, string? pane = null, Vector3 inside = default)
     {
+        BoxNode Box(string n, string m, float angle, float radius, float z, float t, Vector3 size) =>
+            SaffordLayout.Box(n, m, angle, radius, z, t, size) with { Inside = inside };
+
         var sideZ = (width - holeWidth) / 2;
         foreach (var side in new[] { -1, 1 })
         {

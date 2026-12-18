@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo } from "../net/protocol";
 import { blackbodyColour, SOLAR_TEMPERATURE } from "./blackbody";
-import { BODY_DISTANCE, bodyColour, bodyImpostors, GAS_GIANT_RADIUS, impostorRadius, MODEL_RANGE } from "./bodies";
+import { bodiesUnderfoot, BODY_DISTANCE, bodyColour, bodyImpostors, GAS_GIANT_RADIUS, impostorRadius, MODEL_RANGE } from "./bodies";
 import { ORIGIN, type Pose } from "./frames";
 import { AU } from "./sunlight";
 
@@ -84,5 +84,29 @@ describe("bodyColour", () => {
     const giant = bodyColour({ radius: GAS_GIANT_RADIUS * 2 });
     expect(giant[2]).toBeGreaterThan(giant[0]);
     expect(bodyColour({ radius: 1.7e6 })).not.toEqual(giant);
+  });
+});
+
+describe("bodyColour with a colour of its own", () => {
+  it("uses a rocky body's own colour, never a star's", () => {
+    expect(bodyColour({ radius: 4e6, colour: [0.36, 0.34, 0.33] })).toEqual([0.36, 0.34, 0.33]);
+    expect(bodyColour({ radius: 7e8, luminosity: 3.8e26, colour: [0, 0, 0] })).toEqual(blackbodyColour(SOLAR_TEMPERATURE));
+  });
+});
+
+describe("bodiesUnderfoot", () => {
+  const f = (id: string, parent: string | null, radius?: number): FrameInfo => ({
+    id,
+    parent,
+    angularVelocity: [0, 0, 0],
+    model: null,
+    ...(radius ? { body: { radius } } : {}),
+  });
+  const frames = [f("system", null, 7e8), f("planet", "system", 4e6), f("surface", "planet"), f("site", "surface"), f("ship", "system")];
+
+  it("is the bodies on the frame and its ancestors", () => {
+    expect([...bodiesUnderfoot(frames, "site")]).toEqual(["planet", "system"]);
+    expect([...bodiesUnderfoot(frames, "ship")]).toEqual(["system"]);
+    expect([...bodiesUnderfoot(frames, "unknown")]).toEqual([]);
   });
 });

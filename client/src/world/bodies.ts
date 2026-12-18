@@ -90,16 +90,30 @@ export function bodyImpostors(
   return out.sort((a, b) => b.distance - a.distance);
 }
 
+/**
+ * The bodies `frame` is on: those on it or its ancestors (a site hangs off a planet's surface frame, which hangs off
+ * the planet's), nearest first.
+ */
+export function bodiesUnderfoot(frames: readonly FrameInfo[], frame: string): Set<string> {
+  const byId = new Map(frames.map((f) => [f.id, f]));
+  const out = new Set<string>();
+  for (let f = byId.get(frame); f && !out.has(f.id); f = f.parent === null ? undefined : byId.get(f.parent)) {
+    if (f.body) out.add(f.id);
+  }
+  return out;
+}
+
 /** Radius above which a body without light of its own is taken for a gas giant (m): well above any rocky world. */
 export const GAS_GIANT_RADIUS = 1.5e7;
 
 /**
- * A body's colour (RGB, 0–1) until bodies carry their own: stars their colour temperature's (Sun-like when not
- * given), gas giants a hazy deep blue (canon for Goibniu, the only one named so far), rocky planets and moons a
- * grey-brown.
+ * A body's colour (RGB, 0–1): stars their colour temperature's (Sun-like when not given); others their own `colour`
+ * if they carry one, else gas giants a hazy deep blue (canon for Goibniu, the only one named so far), rocky planets
+ * and moons a grey-brown.
  */
 export function bodyColour(body: BodyInfo): Vec3 {
   if ((body.luminosity ?? 0) > 0) return blackbodyColour(body.temperature ?? SOLAR_TEMPERATURE);
+  if (body.colour) return body.colour;
   if (body.radius >= GAS_GIANT_RADIUS) return [0.35, 0.5, 0.85];
   return [0.55, 0.5, 0.45];
 }

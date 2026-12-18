@@ -50,7 +50,8 @@
       "position": [-3.8966096e8, 2.2098771e9, 0],
       "body": {
         "name": "Ereshkigal",
-        "radius": 4.1425e6
+        "radius": 4.1425e6,
+        "colour": [0.36, 0.34, 0.33]
       },
       "gravity": [
         {

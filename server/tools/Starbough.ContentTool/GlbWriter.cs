@@ -30,7 +30,7 @@ public static class GlbWriter
         ["Raft"] = new(0.58f, 0.56f, 0.50f, 1), // pier rafts and the bridge
         ["Pier"] = new(0.50f, 0.52f, 0.56f, 1),
         ["Gate"] = new(0.30f, 0.34f, 0.42f, 1), // the gate chamber
-        ["Regolith"] = new(0.36f, 0.34f, 0.33f, 1), // Ereshkigal's ground
+        ["Regolith"] = new(0.36f, 0.34f, 0.33f, 1), // Ereshkigal's ground: keep its body "colour" in enlil.system.json the same
         ["Concrete"] = new(0.55f, 0.54f, 0.52f, 1), // sintered regolith: ramp, cut walls, cover slabs
         ["HallWall"] = new(0.72f, 0.70f, 0.64f, 1),
         ["HallFloor"] = new(0.38f, 0.42f, 0.46f, 1),
@@ -40,26 +40,30 @@ public static class GlbWriter
         ["LampGlow"] = new(1.0f, 0.95f, 0.85f, 1),
         ["BeaconGlow"] = new(1.0f, 0.2f, 0.15f, 1),
         ["Bounds"] = new(1, 0, 1, 0.1f), // never drawn: the client hides -bounds nodes
+        // Materials whose names end in "Outside" are a pane's outer face: opaque, but the client lets sunlight
+        // through them and the sun be seen through them, as through the glass behind.
+        ["GlassOutside"] = new(0.16f, 0.21f, 0.27f, 1),
+        ["CeilingOutside"] = new(0.16f, 0.21f, 0.27f, 1),
     };
+
+    /// <summary>The suffix of a pane's outer-face material (see <see cref="Pane"/>).</summary>
+    public const string OutsideSuffix = "Outside";
 
     public static void Write(BoxModel model, string sceneName, string path)
     {
-        var meshes = new Dictionary<(string, int), MeshBuilder<VertexPositionNormal>>();
+        var cubes = new Dictionary<string, MeshBuilder<VertexPositionNormal>>();
+        var panes = new Dictionary<(string, int, int), MeshBuilder<VertexPositionNormal>>();
         var scene = new SceneBuilder(sceneName);
-        var hidden = HiddenFaces(model.Boxes);
 
-        for (var b = 0; b < model.Boxes.Count; b++)
+        foreach (var box in model.Boxes)
         {
-            var box = model.Boxes[b];
-            var key = (box.Material, hidden[b]);
-            if (!meshes.TryGetValue(key, out var mesh))
+            if (Transparent(box) && Drawn(box))
             {
-                mesh = UnitCube(box.Material, Material(box.Material), hidden[b]);
-                meshes[key] = mesh;
+                AddPane(scene, box, cubes, panes);
+                continue;
             }
 
-            var node = new NodeBuilder(box.Name) { LocalTransform = new AffineTransform(box.Size, box.Rotation, box.Position) };
-            scene.AddRigidMesh(mesh, node);
+            scene.AddRigidMesh(Cube(cubes, box.Material), new NodeBuilder(box.Name) { LocalTransform = new AffineTransform(box.Size, box.Rotation, box.Position) });
         }
 
         foreach (var surface in model.Surfaces)
@@ -78,10 +82,70 @@ public static class GlbWriter
         gltf.SaveGLB(path);
     }
 
+    private static MeshBuilder<VertexPositionNormal> Cube(Dictionary<string, MeshBuilder<VertexPositionNormal>> cubes, string material)
+    {
+        if (!cubes.TryGetValue(material, out var mesh))
+        {
+            mesh = UnitCube(material, Material(material));
+            cubes[material] = mesh;
+        }
+
+        return mesh;
+    }
+
+    /// <summary>
+    /// A pane (a see-through box, such as a window), drawn flat for speed: one quad in the box's middle plane across
+    /// its thinnest axis, see-through on the face toward <see cref="BoxNode.Inside"/> and opaque on the other (the
+    /// <c>…Outside</c> material), so from outside a station its windows are drawn as solid. A <c>-col</c> pane keeps
+    /// its full thickness as an invisible <c>-colonly</c> box: the server reads colliders from mesh bounds.
+    /// </summary>
+    private static void AddPane(SceneBuilder scene, BoxNode box, Dictionary<string, MeshBuilder<VertexPositionNormal>> cubes,
+        Dictionary<(string, int, int), MeshBuilder<VertexPositionNormal>> panes)
+    {
+        var axis = box.Size.X <= box.Size.Y && box.Size.X <= box.Size.Z ? 0 : box.Size.Y <= box.Size.Z ? 1 : 2;
+        var inside = Vector3.Transform(box.Inside, Quaternion.Inverse(box.Rotation));
+        var along = axis switch { 0 => inside.X, 1 => inside.Y, _ => inside.Z };
+        if (MathF.Abs(along) < 0.5f * box.Inside.Length())
+        {
+            throw new InvalidOperationException($"Pane '{box.Name}' needs an Inside along its thinnest axis");
+        }
+
+        var sign = along > 0 ? 1 : -1;
+        var name = box.Name;
+        if (name.EndsWith("-col", StringComparison.Ordinal))
+        {
+            name = name[..^"-col".Length];
+            scene.AddRigidMesh(Cube(cubes, box.Material),
+                new NodeBuilder($"{name}-colonly") { LocalTransform = new AffineTransform(box.Size, box.Rotation, box.Position) });
+        }
+
+        if (!panes.TryGetValue((box.Material, axis, sign), out var mesh))
+        {
+            mesh = Pane(box.Material, axis, sign);
+            panes[(box.Material, axis, sign)] = mesh;
+        }
+
+        var scale = box.Size;
+        scale[axis] = 1; // the quad is flat already; a zero scale would not decompose
+        scene.AddRigidMesh(mesh, new NodeBuilder(name) { LocalTransform = new AffineTransform(scale, box.Rotation, box.Position) });
+    }
+
+    /// <summary>
+    /// A unit quad through the origin across local axis <paramref name="axis"/>: its face toward
+    /// <paramref name="sign"/> along that axis in <paramref name="material"/>, the other in the opaque outside material.
+    /// </summary>
+    private static MeshBuilder<VertexPositionNormal> Pane(string material, int axis, int sign)
+    {
+        var mesh = new MeshBuilder<VertexPositionNormal>($"{material}Pane");
+        var n = FaceNormals[2 * axis] * sign;
+        AddFace(mesh.UsePrimitive(Material(material)), n, 0);
+        AddFace(mesh.UsePrimitive(Material(material + OutsideSuffix)), -n, 0);
+        return mesh;
+    }
+
     private static MaterialBuilder Material(string name) =>
         new MaterialBuilder(name)
             .WithAlpha(Colours[name].W < 1 ? AlphaMode.BLEND : AlphaMode.OPAQUE)
-            .WithDoubleSide(Colours[name].W < 1)
             .WithMetallicRoughnessShader()
             .WithChannelParam(KnownChannel.BaseColor, KnownProperty.RGBA, Colours[name])
             .WithChannelParam(KnownChannel.MetallicRoughness, KnownProperty.MetallicFactor, 0.1f)
@@ -119,95 +183,26 @@ public static class GlbWriter
 
     private static bool Transparent(BoxNode box) => Colours[box.Material].W < 1;
 
-    /// <summary>
-    /// For each box, a bit mask (bit i: face i in <see cref="FaceNormals"/> order) of the faces to leave out: the faces
-    /// of transparent boxes (glass) that lie in the same plane as another drawn box's face and overlap it, which would
-    /// otherwise flicker against it (z-fighting). A glass pane's edges against its window frame, two panes' shared
-    /// edge. A box keeps at least one pair of opposite faces, so its mesh still spans the whole box (the server reads
-    /// colliders from mesh bounds).
-    /// </summary>
-    public static int[] HiddenFaces(IReadOnlyList<BoxNode> boxes)
-    {
-        var faces = boxes.Select(Faces).ToArray();
-        var masks = new int[boxes.Count];
-        for (var a = 0; a < boxes.Count; a++)
-        {
-            if (!Transparent(boxes[a]) || !Drawn(boxes[a])) continue;
-            for (var i = 0; i < 6; i++)
-            {
-                for (var b = 0; b < boxes.Count; b++)
-                {
-                    if (b == a || !Drawn(boxes[b])) continue;
-                    if (faces[b].Any(f => Overlap(faces[a][i], f)))
-                    {
-                        masks[a] |= 1 << i;
-                        break;
-                    }
-                }
-            }
-
-            var keepsAPair = Enumerable.Range(0, 3).Any(axis => (masks[a] & (3 << (2 * axis))) == 0);
-            if (!keepsAPair) masks[a] = 0;
-        }
-
-        return masks;
-    }
-
-    private readonly record struct Face(Vector3 Centre, Vector3 Normal, Vector3 U, Vector3 V);
-
-    /// <summary>A box's six faces in model coordinates: centre, outward normal, and half-extent vectors across it.</summary>
-    private static Face[] Faces(BoxNode box)
-    {
-        Vector3 Axis(Vector3 unit) => Vector3.Transform(unit, box.Rotation);
-        var half = box.Size / 2;
-        var x = Axis(Vector3.UnitX) * half.X;
-        var y = Axis(Vector3.UnitY) * half.Y;
-        var z = Axis(Vector3.UnitZ) * half.Z;
-        return
-        [
-            new(box.Position + x, Vector3.Normalize(x), y, z), new(box.Position - x, -Vector3.Normalize(x), y, z),
-            new(box.Position + y, Vector3.Normalize(y), x, z), new(box.Position - y, -Vector3.Normalize(y), x, z),
-            new(box.Position + z, Vector3.Normalize(z), x, y), new(box.Position - z, -Vector3.Normalize(z), x, y),
-        ];
-    }
-
-    /// <summary>Whether two faces lie in one plane (either way round) and share some area, not just an edge.</summary>
-    private static bool Overlap(Face a, Face b)
-    {
-        if (MathF.Abs(Vector3.Dot(a.Normal, b.Normal)) < 0.99999f) return false;
-        var gap = b.Centre - a.Centre;
-        if (MathF.Abs(Vector3.Dot(gap, a.Normal)) > 2e-3f) return false;
-        // Separating axes: the rectangles' edge directions.
-        foreach (var axis in new[] { a.U, a.V, b.U, b.V })
-        {
-            var w = Vector3.Normalize(axis);
-            var reach = MathF.Abs(Vector3.Dot(a.U, w)) + MathF.Abs(Vector3.Dot(a.V, w)) + MathF.Abs(Vector3.Dot(b.U, w)) + MathF.Abs(Vector3.Dot(b.V, w));
-            if (MathF.Abs(Vector3.Dot(gap, w)) >= reach - 1e-3f) return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>A cube spanning ±0.5 on each axis, less the faces in <paramref name="hidden"/>; node scale gives the box its size.</summary>
-    private static MeshBuilder<VertexPositionNormal> UnitCube(string name, MaterialBuilder material, int hidden = 0)
+    /// <summary>A cube spanning ±0.5 on each axis; node scale gives the box its size.</summary>
+    private static MeshBuilder<VertexPositionNormal> UnitCube(string name, MaterialBuilder material)
     {
         var mesh = new MeshBuilder<VertexPositionNormal>(name);
         var prim = mesh.UsePrimitive(material);
-        for (var f = 0; f < FaceNormals.Length; f++)
+        foreach (var n in FaceNormals)
         {
-            if ((hidden & (1 << f)) != 0) continue;
-            var n = FaceNormals[f];
-            var u = MathF.Abs(n.Y) < 0.9f ? Vector3.Cross(n, Vector3.UnitY) : Vector3.Cross(n, Vector3.UnitX);
-            var v = Vector3.Cross(n, u);
-            var c = n * 0.5f;
-            VertexPositionNormal V(Vector3 p) => new(p, n);
-            var a = V(c - u * 0.5f - v * 0.5f);
-            var b = V(c + u * 0.5f - v * 0.5f);
-            var d = V(c + u * 0.5f + v * 0.5f);
-            var e = V(c - u * 0.5f + v * 0.5f);
-            prim.AddQuadrangle(a, b, d, e);
+            AddFace(prim, n, 0.5f);
         }
 
         return mesh;
+    }
+
+    /// <summary>A unit square facing <paramref name="n"/> (a unit axis), <paramref name="offset"/> along it, wound counter-clockwise seen from <paramref name="n"/>.</summary>
+    private static void AddFace(PrimitiveBuilder<MaterialBuilder, VertexPositionNormal, VertexEmpty, VertexEmpty> prim, Vector3 n, float offset)
+    {
+        var u = MathF.Abs(n.Y) < 0.9f ? Vector3.Cross(n, Vector3.UnitY) : Vector3.Cross(n, Vector3.UnitX);
+        var v = Vector3.Cross(n, u);
+        var c = n * offset;
+        VertexPositionNormal V(Vector3 p) => new(p, n);
+        prim.AddQuadrangle(V(c - u * 0.5f - v * 0.5f), V(c + u * 0.5f - v * 0.5f), V(c + u * 0.5f + v * 0.5f), V(c - u * 0.5f + v * 0.5f));
     }
 }

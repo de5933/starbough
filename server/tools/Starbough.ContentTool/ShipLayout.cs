@@ -55,7 +55,7 @@ public static class ShipLayout
         Floor(boxes, "CargoFloor", "ShipDeck", p.CargoFloor, w, -port, port, -port, port);
         Floor(boxes, "MidFloor", "ShipDeck", p.MidFloor, w, HatchMinX, w, -HatchHalfZ, HatchHalfZ);
         Floor(boxes, "TopFloor", "ShipDeck", p.TopFloor, w, HatchMinX, w, -HatchHalfZ, HatchHalfZ);
-        boxes.Add(Box("Canopy-col", "Glass", new Vector3(0, p.Ceiling + Shell / 2, 0), new Vector3(2 * (w + Shell), Shell, 2 * (w + Shell))));
+        boxes.Add(Box("Canopy-col", "Glass", new Vector3(0, p.Ceiling + Shell / 2, 0), new Vector3(2 * (w + Shell), Shell, 2 * (w + Shell))) with { Inside = -Vector3.UnitY });
 
         // Hull walls from the aft hull to the canopy, with a band of windows on the mid and top decks.
         // The W and E walls overlap the corners; the S and N walls fit between them.
@@ -65,9 +65,9 @@ public static class ShipLayout
         foreach (var side in new[] { -1, 1 })
         {
             var x = side * (w + Shell / 2);
-            Wall(boxes, side < 0 ? "W" : "E", w + Shell, bottom, top, bands, (u, v, size) => (new Vector3(x, v, u), new Vector3(Shell, size.Y, size.X)));
+            Wall(boxes, side < 0 ? "W" : "E", w + Shell, bottom, top, bands, -side * Vector3.UnitX, (u, v, size) => (new Vector3(x, v, u), new Vector3(Shell, size.Y, size.X)));
             var z = side * (w + Shell / 2);
-            Wall(boxes, side < 0 ? "S" : "N", w, bottom, top, bands, (u, v, size) => (new Vector3(u, v, z), new Vector3(size.X, size.Y, Shell)));
+            Wall(boxes, side < 0 ? "S" : "N", w, bottom, top, bands, -side * Vector3.UnitZ, (u, v, size) => (new Vector3(u, v, z), new Vector3(size.X, size.Y, Shell)));
         }
 
         // Airlock tube below the cargo floor; its aft end is open (the docking port).
@@ -148,10 +148,11 @@ public static class ShipLayout
     /// <summary>
     /// A hull wall as panels round its windows: solid from <paramref name="bottom"/> to <paramref name="top"/>
     /// except for one glazed window in each band. <paramref name="place"/> maps a panel's centre (u along the
-    /// wall, v = y) and its size in (u, v) to a position and box size.
+    /// wall, v = y) and its size in (u, v) to a position and box size. The windows are seen through from
+    /// <paramref name="inside"/>.
     /// </summary>
     private static void Wall(List<BoxNode> boxes, string side, float halfLength, float bottom, float top,
-        (float Low, float High)[] bands, Func<float, float, Vector2, (Vector3 Position, Vector3 Size)> place)
+        (float Low, float High)[] bands, Vector3 inside, Func<float, float, Vector2, (Vector3 Position, Vector3 Size)> place)
     {
         var panel = 0;
         void Add(string name, string material, float u0, float u1, float v0, float v1)
@@ -162,7 +163,7 @@ public static class ShipLayout
             }
 
             var (position, size) = place((u0 + u1) / 2, (v0 + v1) / 2, new Vector2(u1 - u0, v1 - v0));
-            boxes.Add(Box(name, material, position, size));
+            boxes.Add(Box(name, material, position, size) with { Inside = inside });
         }
 
         var below = bottom;
