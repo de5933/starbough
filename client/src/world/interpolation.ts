@@ -64,6 +64,12 @@ export class SnapshotBuffer {
     this.offset = this.offset === null || sample > this.offset ? sample : this.offset + (sample - this.offset) * 0.05;
   }
 
+  /** Forgets every snapshot and the clock offset (a new world: its ticks start afresh). */
+  clear(): void {
+    this.snapshots.length = 0;
+    this.offset = null;
+  }
+
   get latest(): SnapshotMessage | undefined {
     return this.snapshots[this.snapshots.length - 1];
   }

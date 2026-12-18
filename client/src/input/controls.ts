@@ -75,6 +75,7 @@ export function warpStepForKey(key: string): -1 | 0 | 1 {
  * WASD walk (or thrust when floating) · Shift / Ctrl RCS up / down · X RCS brake · + / − RCS strength
  * · wheel zoom (all the way in is first person) · Q / E roll · Space jump · C crouch toggle · F interact
  * · left mouse throw what you hold · G drop crate · V first / third person · P graphical effects on / off · , / . time warp slower / faster · Enter fullscreen.
+ * (Tab, the world and fast travel menu, is WorldMenu's: it pauses these controls while open.)
  */
 export class Controls {
   private readonly held = new Set<string>();
@@ -92,6 +93,7 @@ export class Controls {
   crouch = false;
   /** Graphical effects (bloom, chromatic aberration, vignette, lens flare) on or off (P). */
   effects = true;
+  private paused = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -101,6 +103,7 @@ export class Controls {
       // Keep the browser from acting on game keys (Ctrl+S, Ctrl+D, Space scrolling…). Some combinations,
       // such as Ctrl+W, the browser only hands to the page while it holds a keyboard lock (fullscreen, Enter).
       if (e.ctrlKey || e.code === "Space" || e.code === "Tab") e.preventDefault();
+      if (this.paused) return; // the Tab menu is open: it handles its own keys
       // + and − repeat while held. By key, not code, so they follow the keyboard layout (= and _ too,
       // so Shift is not needed for +).
       if (e.key === "+" || e.key === "=") this.thrust = stepThrust(this.thrust, 1);
@@ -124,10 +127,12 @@ export class Controls {
     window.addEventListener("beforeunload", (e) => e.preventDefault());
     window.addEventListener("keyup", (e) => this.held.delete(e.code));
     window.addEventListener("blur", () => this.held.clear());
-    canvas.addEventListener("click", () => void canvas.requestPointerLock?.());
+    canvas.addEventListener("click", () => {
+      if (!this.paused) void canvas.requestPointerLock?.();
+    });
     // Left button throws what you hold, but only once the mouse is captured: the click that captures it doesn't.
     document.addEventListener("mousedown", (e) => {
-      if (e.button === 0 && document.pointerLockElement === this.canvas) this.pending.throw = true;
+      if (e.button === 0 && !this.paused && document.pointerLockElement === this.canvas) this.pending.throw = true;
     });
     canvas.addEventListener(
       "wheel",
@@ -144,6 +149,19 @@ export class Controls {
       this.yaw += e.movementX * this.sensitivity;
       this.pitch += e.movementY * this.sensitivity;
     });
+  }
+
+  /**
+   * While paused (the Tab menu is open) game keys and the throw button do nothing, and keys held when it
+   * opened are let go, so the player stops walking or thrusting.
+   */
+  setPaused(on: boolean): void {
+    this.paused = on;
+    if (!on) return;
+    this.held.clear();
+    this.pending = { jump: false, interact: false, drop: false, throw: false };
+    this.yaw = 0;
+    this.pitch = 0;
   }
 
   /** V: to first person, or back out to the last third-person distance. */

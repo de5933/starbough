@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Starbough.Simulation;
 
 /// <summary>
-/// World-wide time warp. Warp never lengthens the physics step: a tick at warp N runs N fixed-size
+/// A world's time warp. Warp never lengthens the physics step: a tick at warp N runs N fixed-size
 /// steps, so the simulation stays exactly as stable as at 1×. If the steps would not fit the tick's
 /// work budget, the warp actually run (<see cref="Effective"/>) drops down the ladder below the one
 /// asked for (<see cref="Requested"/>) instead of letting the server fall behind real time.
@@ -23,7 +23,16 @@ public sealed class TimeWarp
         BudgetSeconds = budgetSeconds;
     }
 
-    public double BudgetSeconds { get; }
+    /// <summary>Wall-clock time per tick the warped steps may take. A host running several worlds shares its budget out.</summary>
+    public double BudgetSeconds
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0);
+            field = value;
+        }
+    }
 
     /// <summary>Position of <see cref="Requested"/> on the <see cref="Ladder"/>.</summary>
     public int Index { get; private set; }

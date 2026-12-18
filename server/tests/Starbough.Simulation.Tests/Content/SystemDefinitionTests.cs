@@ -70,11 +70,11 @@ public class SystemDefinitionTests
     {
         var system = SystemDefinition.Parse("""
             { "name": "x", "frames": [ { "id": "s" },
-              { "id": "sun", "parent": "s", "body": { "radius": 7e8, "luminosity": 4e26 } },
+              { "id": "sun", "parent": "s", "body": { "radius": 7e8, "luminosity": 4e26, "temperature": 5000 } },
               { "id": "moon", "parent": "s", "body": { "radius": 1.7e6 } },
               { "id": "ship", "parent": "s" } ] }
             """);
-        Assert.Equal(new BodyEntry(7e8, 4e26), system.Entries["sun"].Body);
+        Assert.Equal(new BodyEntry(7e8, 4e26, 5000), system.Entries["sun"].Body);
         Assert.Equal(new BodyEntry(1.7e6), system.Entries["moon"].Body);
         Assert.Null(system.Entries["ship"].Body);
     }
@@ -83,7 +83,9 @@ public class SystemDefinitionTests
     [InlineData("""{ "radius": 0 }""")]
     [InlineData("""{ "radius": -1 }""")]
     [InlineData("""{ "radius": 1, "luminosity": -1 }""")]
-    public void Rejects_bodies_with_bad_sizes_or_luminosity(string body)
+    [InlineData("""{ "radius": 1, "luminosity": 1, "temperature": 0 }""")]
+    [InlineData("""{ "radius": 1, "luminosity": 1, "temperature": -300 }""")]
+    public void Rejects_bodies_with_bad_sizes_luminosity_or_temperature(string body)
     {
         var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""
             { "name": "x", "frames": [ { "id": "s" }, { "id": "rock", "parent": "s", "body": {{body}} } ] }
@@ -99,6 +101,73 @@ public class SystemDefinitionTests
         var station = FrameKinematics.Of(system.Frames["station"], 0).Position;
         Assert.Equal(1.496e11, station.Length, 1e-3);
         Assert.Equal(0, station.Z);
+    }
+
+    private static string WithTravelPoints(string points) => $$"""
+        {
+          "name": "x", "order": 3,
+          "frames": [ { "id": "s" }, { "id": "ring", "parent": "s", "walkable": true }, { "id": "rock", "parent": "s" } ],
+          "spawn": { "frame": "ring", "marker": "Spawn" },
+          "travelPoints": [ {{points}} ]
+        }
+        """;
+
+    [Fact]
+    public void Parses_order_and_travel_points()
+    {
+        var system = SystemDefinition.Parse(WithTravelPoints("""
+            { "id": "deck", "name": "Deck", "frame": "ring", "marker": "Spawn" },
+            { "id": "view-2", "name": "View", "frame": "ring", "position": [1, 2, 3], "facing": [0, 1, 0] }
+            """));
+        Assert.Equal(3, system.Order);
+        Assert.Equal(
+            [new TravelPointEntry("deck", "Deck", "ring", "Spawn"), new TravelPointEntry("view-2", "View", "ring", null, [1, 2, 3], [0, 1, 0])],
+            system.TravelPoints, (a, b) => a.Id == b.Id && a.Name == b.Name && a.Frame == b.Frame && a.Marker == b.Marker
+                && (a.Position ?? []).SequenceEqual(b.Position ?? []) && (a.Facing ?? []).SequenceEqual(b.Facing ?? []));
+    }
+
+    [Fact]
+    public void Order_and_travel_points_are_optional()
+    {
+        var system = SystemDefinition.Parse("""{ "name": "x", "frames": [ { "id": "s" } ] }""");
+        Assert.Null(system.Order);
+        Assert.Empty(system.TravelPoints);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "Bad Id", "name": "A", "frame": "ring", "marker": "Spawn" }""", "Bad Id")]
+    [InlineData("""{ "id": "", "name": "A", "frame": "ring", "marker": "Spawn" }""", "''")]
+    [InlineData("""{ "id": "a-very-long-travel-point-identifier-that-is-too-long", "name": "A", "frame": "ring", "marker": "Spawn" }""", "too-long")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn" }, { "id": "a", "name": "B", "frame": "ring", "marker": "Spawn" }""", "duplicate")]
+    [InlineData("""{ "id": "a", "name": " ", "frame": "ring", "marker": "Spawn" }""", "name")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "nope", "marker": "Spawn" }""", "nope")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "rock", "position": [0, 0, 0] }""", "not walkable")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring" }""", "exactly one")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "position": [0, 0, 0] }""", "exactly one")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "position": [0, 0] }""", "position")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "position": [0, 0, 0], "facing": [0, 0, 0] }""", "facing")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "facing": [1, 0] }""", "facing")]
+    public void Rejects_bad_travel_points_naming_the_file_and_the_point(string points, string expected)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse(WithTravelPoints(points), "test.system.json"));
+        Assert.StartsWith("test.system.json: Travel point '", ex.Message);
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void Load_names_the_file_in_errors()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"broken-{Guid.NewGuid():N}.system.json");
+        File.WriteAllText(path, """{ "name": "x", "frames": [ { "id": "a", "parent": "nope" } ] }""");
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Load(path));
+            Assert.StartsWith(Path.GetFileName(path), ex.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

@@ -30,17 +30,23 @@ public static class MessageMapping
         Gravity: e.Player is { } pl ? ToMessage(pl.Gravity) : null,
         Size: e.Crate is { } c ? Wire(c.Size) : null,
         Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb.Point) : null,
-        PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null);
+        PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null,
+        Teleport: e.Player?.Teleport is { } t ? new TeleportMessage(t.Seq, Wire(t.Facing)) : null);
 
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
 
-    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity);
+    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature);
 
     public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
 
     /// <summary>The frame named by an input message, if it is a sensible id (untrusted: length-limited).</summary>
     public static string? ViewFrame(InputMessage m) => m.Frame is { Length: > 0 and <= 64 } frame ? frame : null;
+
+    /// <summary>An untrusted world or travel point id from a client, if it could be one (length-limited).</summary>
+    public static string? Id(string? id) => id is { Length: > 0 and <= 64 } ? id : null;
+
+    public static TravelPointInfo ToMessage(TravelPoint t) => new(t.Id, t.Name, t.Frame.Id);
 
     /// <summary>Clamps and sanitises untrusted input.</summary>
     public static CharacterInput ToInput(InputMessage m)

@@ -61,4 +61,15 @@ describe("SnapshotBuffer", () => {
     buffer.push(snap(1.0, 0), 50.2);
     expect(buffer.latest?.time).toBe(1.1);
   });
+
+  it("starts afresh after clear, taking a new world's lower ticks", () => {
+    const buffer = new SnapshotBuffer(0.1);
+    buffer.push(snap(100, 10), 50.0);
+    buffer.clear();
+    expect(buffer.latest).toBeUndefined();
+    expect(buffer.sample(50.1).entities).toEqual([]);
+    buffer.push(snap(1, 3), 51.0);
+    expect(buffer.latest?.time).toBe(1);
+    expect(buffer.sample(51.0).entities[0].position[0]).toBe(3);
+  });
 });

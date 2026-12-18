@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 10;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -11,6 +11,8 @@ export interface BodyInfo {
   radius: number;
   /** Watts; absent for bodies that only occlude. */
   luminosity?: number;
+  /** Effective temperature (K), the colour of a light source's light; absent: Sun-like. */
+  temperature?: number;
 }
 
 export interface FrameInfo {
@@ -31,17 +33,38 @@ export interface PlayerInfo {
   facing: Vec3;
 }
 
+/** A world the server hosts (one star system), as listed in the world menu. */
+export interface WorldInfo {
+  id: string;
+  name: string;
+}
+
+/** A fast travel point in the current world: `travel` with its id puts the player there. */
+export interface TravelPointInfo {
+  id: string;
+  name: string;
+  /** The frame the point is in. */
+  frame: string;
+}
+
+/**
+ * Sent on connect and again on every world change (joinWorld): the client resets everything on each one.
+ * `world` is the current world's id; `worlds` every world in menu order; `travelPoints` the current world's.
+ */
 export interface HelloMessage {
   type: "hello";
   clientId: string;
   tickRate: number;
   protocolVersion: number;
   playerId: string;
+  world: string;
+  worlds: WorldInfo[];
+  travelPoints: TravelPointInfo[];
   system: { name: string; frames: FrameInfo[] };
   player: PlayerInfo;
 }
 
-export type CharacterMode = "walking" | "climbing" | "floating";
+export type CharacterMode = "walking" | "climbing" | "floating" | "seated";
 
 /** Apparent gravity split into terms (m/s², frame axes). `translational` is the frame's thrust (−a); `euler` is −ω̇ × r. */
 export interface GravityInfo {
@@ -71,11 +94,22 @@ export interface EntityState {
   height?: number;
   eyeOffset?: number;
   gravity?: GravityInfo;
+  /**
+   * The last time the server set the player's view (fast travel, sitting down): `seq` counts those times in this
+   * world (absent before the first), `facing` is the look direction it set, in the axes of `frame`. A new `seq` means
+   * "snap the view to `facing`": a teleport is a jump, not a reparent, and a seat turns you to face its way.
+   */
+  teleport?: TeleportInfo;
   // Crates
   size?: Vec3;
   /** Where the crate would have landed without Coriolis, and the surface normal there. */
   plumb?: Vec3;
   plumbNormal?: Vec3;
+}
+
+export interface TeleportInfo {
+  seq: number;
+  facing: Vec3;
 }
 
 /** A frame's pose relative to its parent, in the parent's axes. */
@@ -136,6 +170,11 @@ export interface InputMessage {
   /** One-shot (left mouse button): throw what the player is holding along the view. */
   throw: boolean;
   frame: string;
+  /**
+   * The last teleport `seq` this client has applied (0 before any). While it is behind the server's, the server
+   * ignores `view` and `viewUp` (they predate the teleport) and keeps the facing it set.
+   */
+  teleport?: number;
 }
 
 /** Moves the world-wide time warp one rung along the server's ladder: `step` > 0 faster, < 0 slower. */
@@ -144,7 +183,19 @@ export interface TimeWarpMessage {
   step: number;
 }
 
-export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage;
+/** Leaves the current world for another (by id): the server answers with a fresh hello. Unknown ids are ignored. */
+export interface JoinWorldMessage {
+  type: "joinWorld";
+  world: string;
+}
+
+/** Teleports the player to a fast travel point (by id) in the current world. Unknown ids are ignored. */
+export interface TravelMessage {
+  type: "travel";
+  point: string;
+}
+
+export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage | JoinWorldMessage | TravelMessage;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -153,12 +204,20 @@ const isString = (v: unknown): v is string => typeof v === "string";
 const isTuple = (v: unknown, n: number): boolean => Array.isArray(v) && v.length === n && v.every(isNumber);
 const isVec3 = (v: unknown): v is Vec3 => isTuple(v, 3);
 const isQuat = (v: unknown): v is Quat => isTuple(v, 4);
-const MODES: readonly string[] = ["walking", "climbing", "floating"];
+const MODES: readonly string[] = ["walking", "climbing", "floating", "seated"];
 
 function parseBody(v: unknown): BodyInfo | null {
   if (!isObject(v) || !isNumber(v.radius) || v.radius <= 0) return null;
-  if (v.luminosity === undefined || v.luminosity === null) return { radius: v.radius };
-  return isNumber(v.luminosity) && v.luminosity >= 0 ? { radius: v.radius, luminosity: v.luminosity } : null;
+  const body: BodyInfo = { radius: v.radius };
+  if (v.luminosity !== undefined && v.luminosity !== null) {
+    if (!isNumber(v.luminosity) || v.luminosity < 0) return null;
+    body.luminosity = v.luminosity;
+  }
+  if (v.temperature !== undefined && v.temperature !== null) {
+    if (!isNumber(v.temperature) || v.temperature <= 0) return null;
+    body.temperature = v.temperature;
+  }
+  return body;
 }
 
 function parseFrame(v: unknown): FrameInfo | null {
@@ -175,6 +234,21 @@ function parseFrame(v: unknown): FrameInfo | null {
     frame.body = body;
   }
   return frame;
+}
+
+function parseWorldInfo(v: unknown): WorldInfo | null {
+  return isObject(v) && isString(v.id) && isString(v.name) ? { id: v.id, name: v.name } : null;
+}
+
+function parseTravelPoint(v: unknown): TravelPointInfo | null {
+  return isObject(v) && isString(v.id) && isString(v.name) && isString(v.frame) ? { id: v.id, name: v.name, frame: v.frame } : null;
+}
+
+/** Parses every element of an array, or returns null if it is not an array or any element is malformed. */
+function parseAll<T>(v: unknown, parse: (x: unknown) => T | null): T[] | null {
+  if (!Array.isArray(v)) return null;
+  const out = v.map(parse);
+  return out.some((x) => x === null) ? null : (out as T[]);
 }
 
 function parsePlayerInfo(v: unknown): PlayerInfo | null {
@@ -214,6 +288,9 @@ function parseEntity(v: unknown): EntityState | null {
   if (isNumber(v.eyeOffset)) entity.eyeOffset = v.eyeOffset;
   const gravity = parseGravity(v.gravity);
   if (gravity) entity.gravity = gravity;
+  if (isObject(v.teleport) && isNumber(v.teleport.seq) && isVec3(v.teleport.facing)) {
+    entity.teleport = { seq: v.teleport.seq, facing: v.teleport.facing };
+  }
   if (isVec3(v.size)) entity.size = v.size;
   if (isVec3(v.plumb)) entity.plumb = v.plumb;
   if (isVec3(v.plumbNormal)) entity.plumbNormal = v.plumbNormal;
@@ -232,19 +309,24 @@ export function parseServerMessage(raw: string): ServerMessage | null {
 
   switch (data.type) {
     case "hello": {
-      const { clientId, tickRate, protocolVersion, playerId, system } = data;
+      const { clientId, tickRate, protocolVersion, playerId, world, system } = data;
       const player = parsePlayerInfo(data.player);
-      if (!isString(clientId) || !isNumber(tickRate) || !isNumber(protocolVersion) || !isString(playerId)) return null;
-      if (!player || !isObject(system) || !isString(system.name) || !Array.isArray(system.frames)) return null;
-      const frames = system.frames.map(parseFrame);
-      if (frames.some((f) => f === null)) return null;
+      if (!isString(clientId) || !isNumber(tickRate) || !isNumber(protocolVersion) || !isString(playerId) || !isString(world)) return null;
+      if (!player || !isObject(system) || !isString(system.name)) return null;
+      const frames = parseAll(system.frames, parseFrame);
+      const worlds = parseAll(data.worlds, parseWorldInfo);
+      const travelPoints = parseAll(data.travelPoints, parseTravelPoint);
+      if (!frames || !worlds || !travelPoints) return null;
       return {
         type: "hello",
         clientId,
         tickRate,
         protocolVersion,
         playerId,
-        system: { name: system.name, frames: frames as FrameInfo[] },
+        world,
+        worlds,
+        travelPoints,
+        system: { name: system.name, frames },
         player,
       };
     }

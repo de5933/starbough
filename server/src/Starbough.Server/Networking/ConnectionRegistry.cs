@@ -12,10 +12,21 @@ public sealed class ConnectionRegistry(ILogger<ConnectionRegistry> logger)
 
     public void Remove(ClientConnection connection) => _connections.TryRemove(connection.Id, out _);
 
-    public async Task BroadcastAsync(ServerMessage message, CancellationToken cancellationToken)
+    /// <summary>The ids of the worlds that have clients receiving snapshots.</summary>
+    public IReadOnlySet<string> Worlds() => _connections.Values.Select(c => c.World).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    public Task BroadcastAsync(ServerMessage message, CancellationToken cancellationToken) => BroadcastAsync(message, null, cancellationToken);
+
+    /// <summary>Sends <paramref name="message"/> to every client in <paramref name="world"/> (null: every client).</summary>
+    public async Task BroadcastAsync(ServerMessage message, string? world, CancellationToken cancellationToken)
     {
         foreach (var connection in _connections.Values)
         {
+            if (world is not null && connection.World != world)
+            {
+                continue;
+            }
+
             try
             {
                 await connection.SendAsync(message, cancellationToken);

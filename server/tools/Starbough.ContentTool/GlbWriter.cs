@@ -23,6 +23,9 @@ public static class GlbWriter
         ["Glass"] = new(0.55f, 0.75f, 0.95f, 0.2f),
         ["Engine"] = new(0.25f, 0.22f, 0.20f, 1),
         ["Cargo"] = new(0.20f, 0.45f, 0.35f, 1),
+        ["Ballast"] = new(0.40f, 0.36f, 0.32f, 1), // quarried rock in a shell
+        ["Chair"] = new(0.55f, 0.18f, 0.16f, 1),
+        ["Console"] = new(0.18f, 0.20f, 0.24f, 1),
         ["Bounds"] = new(1, 0, 1, 0.1f), // never drawn: the client hides -bounds nodes
     };
 

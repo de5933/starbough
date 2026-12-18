@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   cascadeBreaks,
+  FLARE_FAINTEST,
+  FLARE_MIN,
+  flareStrength,
   pointShadowRange,
   shadowedFrameLights,
   SUN_CASCADE_LAMBDA,
   SUN_CASCADES,
   SUN_LIGHT_AT_1AU,
+  SUN_LIGHT_FLOOR,
   SUN_LIGHT_MAX,
   SUN_SHADOW_MAX_Z,
+  sunLightIntensities,
   sunLightIntensity,
 } from "./lighting";
 
@@ -103,5 +108,43 @@ describe("pointShadowRange", () => {
 
   it("measures from the light, not the box's centre", () => {
     expect(pointShadowRange([10, 0, 0], [0, 0, 0], [4, 3, 0], 0)).toBeCloseTo(Math.hypot(10, 3), 12);
+  });
+});
+
+describe("sunLightIntensities", () => {
+  it("is sunLightIntensity for a single star", () => {
+    for (const i of [1, 0.25, 30, 1e-3]) expect(sunLightIntensities([i])[0]).toBeCloseTo(sunLightIntensity(i), 12);
+  });
+
+  it("keeps each star's share of the light, compressing only the total", () => {
+    const [a, b] = sunLightIntensities([1, 0.5]);
+    expect(a + b).toBeCloseTo(sunLightIntensity(1.5), 12);
+    expect(b / a).toBeCloseTo(0.5, 12);
+  });
+
+  it("switches off a star too faint beside the other to matter, and handles nonsense", () => {
+    const [dwarf, companion] = sunLightIntensities([17, 1.9e-4]); // Enlil A and B from Ereshkigal's day side
+    expect(dwarf).toBeCloseTo(SUN_LIGHT_MAX, 3);
+    expect(companion).toBe(0);
+    expect(sunLightIntensities([0, 1.9e-4])[1]).toBeGreaterThan(SUN_LIGHT_FLOOR); // ... and alone on its night side
+    expect(sunLightIntensities([NaN, -1, 0])).toEqual([0, 0, 0]);
+    expect(sunLightIntensities([])).toEqual([]);
+  });
+});
+
+describe("flareStrength", () => {
+  it("is full from 1 AU sunlight up and fades a decade at a time to the faintest", () => {
+    expect(flareStrength(1)).toBe(1);
+    expect(flareStrength(40)).toBe(1);
+    expect(flareStrength(FLARE_FAINTEST)).toBeCloseTo(FLARE_MIN, 12);
+    expect(flareStrength(FLARE_FAINTEST / 10)).toBe(0);
+    expect(flareStrength(NaN)).toBe(0);
+    const decade = (1 - FLARE_MIN) / 10;
+    expect(flareStrength(0.1)).toBeCloseTo(1 - decade, 12);
+    expect(flareStrength(1e-5)).toBeCloseTo(1 - 5 * decade, 12);
+  });
+
+  it("still flares for a companion hundreds of AU away", () => {
+    expect(flareStrength(2e-8)).toBeGreaterThan(FLARE_MIN); // Danu B from Danu A's planets
   });
 });

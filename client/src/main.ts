@@ -1,18 +1,20 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Controls } from "./input/controls";
-import { add, conjugate, length, rotate, scale, type Vec3 } from "./math/vec";
+import { add, conjugate, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { AxisGizmo } from "./scene/axes";
 import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
+import { WorldMenu } from "./ui/worldMenu";
+import { bodyImpostors } from "./world/bodies";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
-import { SnapshotBuffer, type WorldSample } from "./world/interpolation";
-import { AU, sunlight, type Sunlight } from "./world/sunlight";
+import { SnapshotBuffer } from "./world/interpolation";
+import { starlight, type Starlight } from "./world/sunlight";
 import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp, transportView } from "./world/look";
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
-const hud = document.getElementById("hud") as HTMLDivElement;
+const status = document.getElementById("status") as HTMLDivElement;
 const prompt = document.getElementById("prompt") as HTMLDivElement;
 const axes = new AxisGizmo(document.getElementById("axes") as HTMLCanvasElement);
 const velocityMarkers = new VelocityMarkers(document.getElementById("velocity") as HTMLCanvasElement);
@@ -22,10 +24,14 @@ const engine = new Engine(canvas, true);
 const world = new WorldView(engine);
 const controls = new Controls(canvas);
 const snapshots = new SnapshotBuffer();
+// After Controls, though it takes its keys in the capture phase anyway, so Enter there never reaches fullscreen.
+const menu = new WorldMenu(document.getElementById("menu") as HTMLDivElement, canvas, {
+  send: (message) => connection.send(message),
+  onOpenChange: (open) => controls.setPaused(open),
+});
 
 let state: ConnectionState = "connecting";
 let hello: HelloMessage | null = null;
-let rttMs = Number.NaN;
 let problem = "";
 /** The frame whose axes `view`, `cameraUp` and `lastUp` are in: the player's frame as last rendered. */
 let viewFrame: string | null = null;
@@ -35,10 +41,12 @@ let lastUp: Vec3 | null = null;
 let cameraUp: Vec3 = [0, 1, 0];
 /** Roll away from gravity's up while walking or climbing (radians); springs back when Q/E are released. */
 let walkRoll = 0;
+/** The player's teleport counter as last seen (`teleport.seq`); a new value means fast travel, not a reparent. */
+let lastTeleport: number | undefined;
 let lastFrame = performance.now() / 1000;
 const ROLL_RATE = 1.2; // rad/s
-/** Sunlight at the camera, as last rendered. */
-let light: Sunlight | null = null;
+/** Each star's light at the camera, brightest first, as last rendered. */
+let lights: Starlight[] = [];
 
 const now = () => performance.now() / 1000;
 
@@ -55,20 +63,27 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
   onMessage(message: ServerMessage) {
     switch (message.type) {
       case "hello":
+        // Every hello is a fresh start: on connecting, and on each world change (or respawn) from the Tab menu.
         problem = "";
         hello = message;
+        world.reset();
+        snapshots.clear();
         view = message.player.facing;
+        cameraUp = [0, 1, 0];
         lastUp = null;
+        walkRoll = 0;
+        lastTeleport = undefined;
+        lights = [];
         viewFrame = message.player.frame;
         snapshots.tickRate = message.tickRate;
+        menu.setWorld(message);
         loadFrameModels(message);
         break;
       case "snapshot":
         snapshots.push(message, now());
         break;
       case "pong":
-        rttMs = performance.now() - message.clientTime;
-        break;
+        break; // the pings keep the connection warm; nothing shows the round trip now
     }
   },
 });
@@ -81,15 +96,6 @@ function loadFrameModels(h: HelloMessage): void {
     const model = frame.model;
     world.loadModel(frame.id, `/${model}`).catch((error: unknown) => console.warn(`Could not load ${model}`, error));
   }
-}
-
-/** Spin of the player's frame relative to inertial space (coaxial chains in M1, so spins add). */
-function frameSpin(h: HelloMessage, frameId: string): Vec3 {
-  let spin: Vec3 = [0, 0, 0];
-  for (let f = h.system.frames.find((x) => x.id === frameId); f; f = h.system.frames.find((x) => x.id === f!.parent)) {
-    spin = add(spin, f.angularVelocity);
-  }
-  return spin;
 }
 
 function sendInput(): void {
@@ -109,6 +115,7 @@ function sendInput(): void {
     crouch: controls.crouch,
     brake: controls.brake,
     frame: viewFrame ?? hello.player.frame,
+    teleport: lastTeleport ?? 0,
   });
 }
 setInterval(sendInput, 1000 / 30);
@@ -129,6 +136,17 @@ engine.runRenderLoop(() => {
     const poses = rootPoses(hello.system.frames, sample.frames);
     const here = poses.get(self.frame) ?? ORIGIN;
 
+    if (self.teleport && self.teleport.seq !== lastTeleport) {
+      // Fast travel (the server put us somewhere else) or sitting down (it turned us to face the seat's way): start
+      // the view afresh, facing its way (in the frame's axes, up from the entity), rather than carrying it across as
+      // for a reparent below.
+      lastTeleport = self.teleport.seq;
+      view = self.teleport.facing;
+      lastUp = null;
+      walkRoll = 0;
+      viewFrame = self.frame;
+      controls.crouch = false; // the server stands us up on arrival (and when we get up from a seat)
+    }
     // Reparented (boarded the ship, fell out into space): carry the camera across into the new frame's
     // axes, so the view does not jump. Inputs say which frame they are in, so the server copes with the lag.
     if (viewFrame && viewFrame !== self.frame) {
@@ -166,18 +184,27 @@ engine.runRenderLoop(() => {
     for (const [id, pose] of poses) relative.set(id, relativePose(pose, here));
     world.setFramePoses(relative);
     world.setStars(conjugate(here.orientation));
-    light = sunlight(hello.system.frames, poses, self.frame, camera);
-    world.effects.setSun(light?.direction ?? null, light?.intensity ?? 0, light?.angularRadius, light?.visibleFraction);
-    world.setSun(light?.direction ?? null, light?.intensity ?? 0);
+    lights = starlight(hello.system.frames, poses, self.frame, camera);
+    world.setBodies(bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame)));
+    world.effects.setSuns(lights);
+    world.setSuns(lights);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), hello.player.height, hello.player.radius);
   } else {
     velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
   }
 
-  hud.textContent = hudText(self, sample);
+  const text = statusText(self);
+  if (status.textContent !== text) status.textContent = text;
+  status.style.display = text ? "block" : "none";
   // The prompt shows exactly when the interact key does something (the server decides: in reach and facing).
-  // Holding a crate (the only time F drops one), the left button throws it.
-  const hint = !self?.interaction ? "" : self.interaction === "Drop crate" ? "[F] Drop crate   [LMB] Throw" : `[F] ${self.interaction}`;
+  // Holding a crate (the only time F drops one), the left button throws it; seated, Space gets up too.
+  const hint = !self?.interaction
+    ? ""
+    : self.interaction === "Drop crate"
+      ? "[F] Drop crate   [LMB] Throw"
+      : self.mode === "seated"
+        ? `[F] / [Space] ${self.interaction}`
+        : `[F] ${self.interaction}`;
   prompt.textContent = hint;
   prompt.style.display = hint ? "block" : "none";
   world.effects.setEnabled(controls.effects);
@@ -186,62 +213,15 @@ engine.runRenderLoop(() => {
 
 window.addEventListener("resize", () => engine.resize());
 
-function hudText(self: EntityState | undefined, sample: WorldSample): string {
-  const fmt = (v: number, digits = 2) => v.toFixed(digits).padStart(6);
-  const lines = [
-    `server  ${state}   rtt ${Number.isNaN(rttMs) ? "-" : rttMs.toFixed(1) + " ms"}   fps ${engine.getFps().toFixed(0)}`,
-  ];
-  if (problem) return [...lines, "", "⚠ " + problem].join("\n");
-  if (state !== "open") return [...lines, "", `Waiting for the server at ${ServerConnection.defaultUrl(window.location)} …`].join("\n");
-  if (!hello) return [...lines, "", "Connected; waiting for the server's hello …"].join("\n");
-  if (!self?.gravity) return [...lines, "", "Waiting for your player to spawn …"].join("\n");
-
-  const info = hello.system.frames.find((f) => f.id === self.frame);
-  const spin = length(frameSpin(hello, self.frame));
-  const offset = sample.frames.find((f) => f.id === self.frame)?.position;
-  const range = offset ? length(offset) : 0;
-  const where =
-    spin > 0
-      ? `ω ${spin.toFixed(4)} rad/s (${((spin * 60) / (2 * Math.PI)).toFixed(2)} rpm)`
-      : range > 0.5 && info?.parent
-        ? `${range < 1000 ? range.toFixed(1) + " m" : range < 1e9 ? (range / 1000).toFixed(2) + " km" : (range / AU).toFixed(4) + " AU"} from ${info.parent}`
-        : info?.model
-          ? ""
-          : "open space";
-  const g = self.gravity;
-  const total = length(g.total);
-  const axisDistance = Math.hypot(self.position[0], self.position[1]);
-  lines.push(
-    `frame   ${self.frame}   ${where}`,
-    `mode    ${self.mode}${self.grounded ? " (grounded)" : ""}${self.crouching ? " crouching" : ""}   ${controls.zoom > 0 ? `3rd person, ${controls.zoom.toFixed(1)} m` : "1st person"}`,
-  );
-  if (spin > 0) lines.push(`r       ${fmt(axisDistance, 1)} m from spin axis`);
-  lines.push(
-    `g       ${fmt(total)} m/s²  = ${(total / 9.80665).toFixed(3)} g`,
-    `  thrust      ${fmt(length(g.translational))}`,
-    `  centrifugal ${fmt(length(g.centrifugal))}${spin > 0 ? `   ω²r ${fmt(spin * spin * axisDistance)}` : ""}`,
-    `  coriolis    ${fmt(length(g.coriolis))}${spin > 0 ? `   2ωv ${fmt(2 * spin * length(self.velocity))}` : ""}`,
-    `  euler       ${fmt(length(g.euler))}`,
-    `speed   ${fmt(length(self.velocity))} m/s`,
-    `RCS     ${fmt(controls.thrust)} m/s²  = ${(controls.thrust / 9.80665).toFixed(2)} g  (+ / − to change)${controls.brake ? "   BRAKING" : ""}`,
-    `crates  ${sample.entities.filter((e) => e.kind === "crate").length}`,
-    sunText(light),
-    warpText(snapshots.latest),
-  );
-  return lines.join("\n");
-}
-
-/** Sunlight here: 1 is the full Sun at 1 AU; how much of the disc is hidden when something eclipses it. */
-function sunText(sun: Sunlight | null): string {
-  if (!sun) return "sun     none";
-  const hidden = 1 - sun.visibleFraction;
-  const eclipse = hidden >= 1 ? "   total eclipse" : hidden > 0.001 ? `   eclipsed ${(hidden * 100).toFixed(0)}%` : "";
-  return `sun     ${sun.intensity.toFixed(3)}×${eclipse}`;
-}
-
-/** World-wide time warp, and the one asked for when the server caps it to keep up. */
-function warpText(latest: { warp: number; warpRequested: number } | undefined): string {
-  const warp = latest?.warp ?? 1;
-  const capped = latest && latest.warpRequested > warp ? `  (${latest.warpRequested}× asked; capped by server load)` : "";
-  return `warp    ${warp}×${capped}   (, / . to change)`;
+/**
+ * What the player needs telling, in the middle of the screen, or "" in play: the connection, a server on the wrong
+ * protocol, and how to start playing when the mouse is not captured (the Tab menu lists the controls).
+ */
+function statusText(self: EntityState | undefined): string {
+  if (problem) return "⚠ " + problem;
+  if (state !== "open") return `Waiting for the server at ${ServerConnection.defaultUrl(window.location)} …`;
+  if (!hello) return "Connected; waiting for the server's hello …";
+  if (!self?.gravity) return "Waiting for your player to spawn …";
+  if (!controls.locked && !menu.isOpen) return "Click to play   ·   Tab: worlds, fast travel and controls";
+  return "";
 }

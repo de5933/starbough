@@ -14,14 +14,27 @@ namespace Starbough.Server.Networking;
 [JsonDerivedType(typeof(PongMessage), "pong")]
 public abstract record ServerMessage;
 
-/// <summary>Sent once when a client connects: who you are, the frame tree, and your player's body.</summary>
+/// <summary>
+/// Sent when a client connects and again each time it joins a world (a full reset): who you are, the frame tree,
+/// your player's body, the world you are in (<see cref="World"/>), every world you can join in menu order
+/// (<see cref="Worlds"/>), and this world's fast travel points (<see cref="TravelPoints"/>).
+/// </summary>
 public sealed record HelloMessage(
     string ClientId,
     int TickRate,
     int ProtocolVersion,
     string PlayerId,
     SystemInfo System,
-    PlayerInfo Player) : ServerMessage;
+    PlayerInfo Player,
+    string World,
+    IReadOnlyList<WorldInfo> Worlds,
+    IReadOnlyList<TravelPointInfo> TravelPoints) : ServerMessage;
+
+/// <summary>A world (star system) the client can join.</summary>
+public sealed record WorldInfo(string Id, string Name);
+
+/// <summary>A fast travel point in the current world, and the frame it is in.</summary>
+public sealed record TravelPointInfo(string Id, string Name, string Frame);
 
 /// <summary>Frames of the loaded system. <see cref="FrameInfo.AngularVelocity"/> is relative to the parent, in its axes.</summary>
 public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
@@ -29,8 +42,8 @@ public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
 /// <summary><see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.</summary>
 public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model, BodyInfo? Body = null);
 
-/// <summary>A spherical body: radius (m) and, for a light source, luminosity (W).</summary>
-public sealed record BodyInfo(double Radius, double? Luminosity);
+/// <summary>A spherical body: radius (m) and, for a light source, luminosity (W) and effective temperature (K, its colour).</summary>
+public sealed record BodyInfo(double Radius, double? Luminosity, double? Temperature);
 
 /// <summary>Your character: its frame, size, eye offset above the body centre (along up), and initial facing.</summary>
 public sealed record PlayerInfo(string Frame, double Height, double Radius, double EyeOffset, double[] Facing);
@@ -53,9 +66,10 @@ public sealed record SnapshotMessage(
 public sealed record FramePoseMessage(string Id, double[] Position, double[] Orientation);
 
 /// <summary>
-/// One entity. Players carry <see cref="Up"/>, <see cref="Mode"/> (walking, climbing, floating),
+/// One entity. Players carry <see cref="Up"/>, <see cref="Mode"/> (walking, climbing, floating, seated),
 /// <see cref="Grounded"/>, <see cref="Crouching"/> with the current <see cref="Height"/> and <see cref="EyeOffset"/>, <see cref="Interaction"/> (what the interact key would do now, e.g. "Climb ladder") and <see cref="Gravity"/>; crates carry <see cref="Size"/>, and <see cref="Plumb"/>
 /// with <see cref="PlumbNormal"/> (where they would have landed without Coriolis, and the surface's normal there).
+/// A player whose view the server has set (fast travel, sitting down) carries <see cref="Teleport"/> from then on: how many times, and the facing it set last.
 /// </summary>
 public sealed record EntityMessage(
     string Id,
@@ -74,7 +88,15 @@ public sealed record EntityMessage(
     GravityMessage? Gravity = null,
     double[]? Size = null,
     double[]? Plumb = null,
-    double[]? PlumbNormal = null);
+    double[]? PlumbNormal = null,
+    TeleportMessage? Teleport = null);
+
+/// <summary>
+/// A player's latest fast travel: the <see cref="Seq"/>th (1, 2, …) teleport since it joined the world, which left it
+/// looking along <see cref="Facing"/> (unit, the entity's frame's axes, perpendicular to its up). When <see cref="Seq"/>
+/// changes, the client snaps its view to <see cref="Facing"/> instead of carrying it across the frame change.
+/// </summary>
+public sealed record TeleportMessage(int Seq, double[] Facing);
 
 /// <summary>
 /// Apparent gravity felt by a player, split into terms (m/s², frame axes): <see cref="Translational"/> is
@@ -89,6 +111,8 @@ public sealed record PongMessage(double ClientTime, double ServerTime) : ServerM
 [JsonDerivedType(typeof(PingMessage), "ping")]
 [JsonDerivedType(typeof(InputMessage), "input")]
 [JsonDerivedType(typeof(TimeWarpMessage), "timeWarp")]
+[JsonDerivedType(typeof(JoinWorldMessage), "joinWorld")]
+[JsonDerivedType(typeof(TravelMessage), "travel")]
 public abstract record ClientMessage;
 
 public sealed record PingMessage(double ClientTime) : ClientMessage;
@@ -100,7 +124,8 @@ public sealed record PingMessage(double ClientTime) : ClientMessage;
 /// client last saw it; it can lag a reparent, so the server turns them). <c>thrust</c> is the RCS
 /// strength in m/s² (the server clamps it). <c>crouch</c> is held state (the client toggles it).
 /// <c>brake</c> is held: the RCS works against the player's motion instead of along the axes.
-/// <c>throw</c> is one-shot: throw what the player is holding.
+/// <c>throw</c> is one-shot: throw what the player is holding. <c>teleport</c> is the last teleport
+/// <see cref="TeleportMessage.Seq"/> the client has applied: while it is behind, the server ignores the view.
 /// </summary>
 public sealed record InputMessage(
     double Forward,
@@ -115,17 +140,24 @@ public sealed record InputMessage(
     bool Crouch = false,
     string? Frame = null,
     bool Brake = false,
-    bool Throw = false) : ClientMessage;
+    bool Throw = false,
+    int? Teleport = null) : ClientMessage;
 
 /// <summary>
-/// Asks for the world-wide time warp to move one rung along the server's ladder: <c>step</c> &gt; 0 faster,
+/// Asks for the sender's world's time warp to move one rung along the server's ladder: <c>step</c> &gt; 0 faster,
 /// &lt; 0 slower (only its sign counts). Any player can change it.
 /// </summary>
 public sealed record TimeWarpMessage(int Step) : ClientMessage;
 
+/// <summary>Leave the current world and join <c>world</c> at its spawn (the current one too: respawn). The server answers with a fresh hello. Unknown ids are ignored.</summary>
+public sealed record JoinWorldMessage(string World) : ClientMessage;
+
+/// <summary>Fast travel to the travel point <c>point</c> in the player's current world. Unknown ids are ignored.</summary>
+public sealed record TravelMessage(string Point) : ClientMessage;
+
 public static class Protocol
 {
-    public const int Version = 7;
+    public const int Version = 10;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

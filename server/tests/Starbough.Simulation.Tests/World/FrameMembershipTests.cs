@@ -59,4 +59,31 @@ public class FrameMembershipTests
         Assert.Same(Shuttle, FrameMembership.Choose(In(Ring), new Vector3d(0, 51, 0), Regions));
         Assert.Same(Ring, FrameMembership.Choose(In(Shuttle), new Vector3d(0, 54, 0), Regions)); // stepped out of the shuttle
     }
+
+    [Fact]
+    public void Many_open_frames_far_apart_keep_their_own_and_a_body_leaving_a_ship_goes_to_the_nearest()
+    {
+        const double au = 1.496e11;
+        var root = new ReferenceFrame("system", null);
+        var near = new ReferenceFrame("near", root, UniformMotion.Fixed(new Vector3d(au, 0, 0)));
+        var far = new ReferenceFrame("far", root, UniformMotion.Fixed(new Vector3d(0, 5 * au, 0)));
+        var deep = new ReferenceFrame("deep", far, UniformMotion.Fixed(new Vector3d(0, 0, 1e6)));
+        var ship = new ReferenceFrame("ship", root, UniformMotion.Fixed(new Vector3d(au, 0, 100)));
+        var regions = new List<FrameRegion>
+        {
+            new(near, ModelLayout.Empty, FrameKinematics.Of(near, 0)),
+            new(far, ModelLayout.Empty, FrameKinematics.Of(far, 0)),
+            new(deep, ModelLayout.Empty, FrameKinematics.Of(deep, 0)),
+            new(ship, Box(Vector3d.Zero, new Vector3d(5, 5, 5)), FrameKinematics.Of(ship, 0)),
+        };
+
+        // Each open frame keeps whatever is in it, wherever that is, unless a bounded frame claims it.
+        Assert.Same(near, FrameMembership.Choose(regions[0], new Vector3d(au, 1000, 0), regions));
+        Assert.Same(far, FrameMembership.Choose(regions[1], new Vector3d(0, 5 * au, 1e6), regions));
+        Assert.Same(deep, FrameMembership.Choose(regions[2], new Vector3d(0, 5 * au, 0), regions));
+        Assert.Same(ship, FrameMembership.Choose(regions[0], new Vector3d(au, 0, 101), regions));
+
+        // Out of the ship (no open ancestor): the nearest open frame, not the deepest.
+        Assert.Same(near, FrameMembership.Choose(regions[3], new Vector3d(au, 0, 120), regions));
+    }
 }

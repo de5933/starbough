@@ -1,0 +1,121 @@
+{
+  "$comment": "Fallen Branch: Enlil. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is a fixed frame at its semi-major axis, at a placeholder phase angle in the orbital (XY) plane; no orbits or gravity yet (M3/M4). Inclinations and eccentricities are ignored. Units: metres, watts. The origin is the binary's barycentre; Ereshkigal and Safford orbit Enlil A, the white dwarf.",
+  "name": "Enlil",
+  "order": 4,
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "$comment": "Enlil A, white dwarf (DA4): 0.009 R☉, Teff 15,140 K, 15.32 AU from the barycentre.",
+      "id": "enlil-a",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [2.2918394e12, 0, 0],
+      "body": {
+        "radius": 6.2613e6,
+        "luminosity": 1.46776e24,
+        "temperature": 15140
+      }
+    },
+    {
+      "$comment": "Enlil B, K5V: 0.701 R☉, Teff 4,390 K, 14.24 AU from the barycentre, opposite A (29.56 AU apart).",
+      "id": "enlil-b",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [-2.1302737e12, 0, 0],
+      "body": {
+        "radius": 4.87686e8,
+        "luminosity": 6.29448e25,
+        "temperature": 4390
+      }
+    },
+    {
+      "$comment": "Ereshkigal (Enlil A b), tidally locked to the white dwarf: 4,142.5 km at 0.015 AU (phase 100°, placeholder).",
+      "id": "ereshkigal",
+      "parent": "enlil-a",
+      "kind": "fixed",
+      "position": [-3.8966096e8, 2.2098771e9, 0],
+      "body": {
+        "radius": 4.1425e6
+      }
+    },
+    {
+      "$comment": "Safford Enlil's rubble-pile host beyond Ereshkigal: ~0.05 AU from Enlil A (canon), 20° ahead of Ereshkigal so the two are ~0.036 AU apart and Ereshkigal never eclipses the white dwarf. Radius 1.5 km and the phase are placeholders. Occludes only.",
+      "id": "safford-host",
+      "parent": "enlil-a",
+      "kind": "fixed",
+      "position": [-3.7399468e9, 6.4777778e9, 0],
+      "body": {
+        "radius": 1500
+      }
+    },
+    {
+      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Stations don't orbit yet.",
+      "id": "safford",
+      "parent": "safford-host",
+      "kind": "fixed",
+      "position": [637.4, -1104, 6373.8],
+      "walkable": true
+    },
+    {
+      "$comment": "Safford arc-module: the network standard (111.8 m, 2.000 rpm = 0.20944 rad/s, 0.5 g) over a 22.0 m / 11.3° arc, one 20 m deck (canon: a 5-deck tube), closed end bulkheads, hub, one spoke with a ladder, and a co-rotating ballast block opposite. The counter-rotating ballast pair is not modelled.",
+      "id": "arc-module",
+      "parent": "safford",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-enlil.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Ereshkigal's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "id": "ereshkigal-view",
+      "parent": "ereshkigal",
+      "kind": "fixed",
+      "position": [8.94589e6, -7.506493e6, 4.2504553e6],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Ereshkigal's centre on its night side, where the settlement is, with the planet eclipsing the white dwarf: a fast travel viewpoint.",
+      "id": "ereshkigal-night-view",
+      "parent": "ereshkigal",
+      "kind": "fixed",
+      "position": [-7.7160502e6, 9.1956306e6, 3.2164737e6],
+      "walkable": true
+    }
+  ],
+  "spawn": {
+    "frame": "arc-module",
+    "marker": "Spawn"
+  },
+  "travelPoints": [
+    {
+      "id": "safford-deck",
+      "name": "Safford Enlil — arc-module deck",
+      "frame": "arc-module",
+      "marker": "Spawn"
+    },
+    {
+      "id": "safford-hub",
+      "name": "Safford Enlil — open space by the hub",
+      "frame": "safford",
+      "position": [0, 0, 25],
+      "facing": [0, 0, -1]
+    },
+    {
+      "id": "ereshkigal",
+      "name": "Ereshkigal — sunlit side",
+      "frame": "ereshkigal-view",
+      "position": [0, 0, 0],
+      "facing": [-0.719846, 0.604023, -0.34202]
+    },
+    {
+      "id": "ereshkigal-night",
+      "name": "Ereshkigal — night side",
+      "frame": "ereshkigal-night-view",
+      "position": [0, 0, 0],
+      "facing": [0.620885, -0.739942, -0.258819]
+    }
+  ]
+}

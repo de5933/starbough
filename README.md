@@ -33,21 +33,22 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | + / − | RCS strength, held to repeat (0.1 to 20 m/s², starting at 2 g; above about 9.7 lifts you off the deck) |
 | Mouse wheel | Zoom the camera out behind you (up to 40 m); all the way in is first person |
 | Q / E | Roll counterclockwise / clockwise (free in zero g; springs back when walking) |
-| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 3 m to pick it up, press F again to drop it. |
+| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 3 m to pick it up, press F again to drop it; look at a chair to sit in it (you turn to face its way and can look around; F or Space gets up). The ship's flight deck has the pilot's seat. |
 | Left mouse | Throw the crate you're holding, along your view. The throw has a fixed impulse (60 N·s), so a 20 kg cargo crate leaves at 3 m/s and a light one at up to 10 m/s. Momentum is conserved: floating, you drift back the other way. |
 | G | Drop a crate. On the ring it lands antispinward of the point straight "down" (Coriolis). |
 | V | First person, or back out to the last zoom |
-| P | Graphical effects on / off: bloom, chromatic aberration, vignette and the sun's lens flare |
-| , / . | Time warp slower / faster: 1×, 2×, 5×, 10×, 20×, 50×, 100×. It is world-wide (any player changes it for everyone); the server runs more fixed-size physics steps per tick and caps the warp, shown in the HUD, if it can't keep up |
+| P | Graphical effects on / off: bloom, chromatic aberration, vignette and the suns' lens flares |
+| Tab | World and fast travel menu: pick another star system to load (you start at its spawn), or teleport to one of the current system's fast travel points; **Controls** at the bottom lists the keys. Click an entry, or use ↑ / ↓ (or 1–9) and Enter; Tab or Esc closes it. The mouse is released while it's open and recaptured when you pick something |
+| , / . | Time warp slower / faster: 1×, 2×, 5×, 10×, 20×, 50×, 100×. It is world-wide (any player changes it for everyone); the server runs more fixed-size physics steps per tick and caps the warp if it can't keep up |
 
 Ctrl+W and similar browser shortcuts normally go to the browser, not the page. Two safeguards:
 
 - **Enter** switches to fullscreen. In Chrome and Edge the page then captures Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Q and Ctrl+Tab (Keyboard Lock), so they can't close or leave the tab. Firefox and Safari don't support this; there it's plain fullscreen.
 - Everywhere, once you've clicked into the page, closing the tab asks "Leave site?" first.
 
-The gizmo in the top right shows a set of axes as you are facing them, in Blender's colours (X red, Y green, Z blue); labelled discs are the positive ends, faint rings the negative ends. Click it (press Esc first to release the mouse) to switch between the star system's axes, where +Z is stellar north (the side from which the planets appear to orbit clockwise), and the local frame's: the ring's (Z along its spin axis) or the ship's (Y fore). The caption says which. The yellow arrow is your felt acceleration (the HUD's `g`: the way things fall), labelled in gees, such as `1.0g` on the deck; weightless, the label sits in the centre.
+The gizmo in the top right shows a set of axes as you are facing them, in Blender's colours (X red, Y green, Z blue); labelled discs are the positive ends, faint rings the negative ends. Click it (press Esc first to release the mouse) to switch between the star system's axes, where +Z is stellar north (the side from which the planets appear to orbit clockwise), and the local frame's: the ring's (Z along its spin axis) or the ship's (Y fore). The caption says which. The yellow arrow is your felt acceleration (the way things fall), labelled in gees, such as `1.0g` on the deck; weightless, the label sits in the centre.
 
-The HUD shows the frame you're in, felt gravity split into terms (thrust, centrifugal vs ω²r, Coriolis vs 2ωv, Euler) and, on the ring, your distance from the spin axis.
+In game, the Tab menu's **Controls** page lists these keys. There is no on-screen readout: a line in the middle of the screen appears only while connecting, or when the mouse isn't captured.
 
 ## Layout
 

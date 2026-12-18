@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { IDENTITY, type Quat, type Vec3 } from "../math/vec";
 import type { FrameInfo } from "../net/protocol";
 import type { Pose } from "./frames";
-import { AU, SOLAR_LUMINOSITY, sunlight, visibleDiscFraction, visibleFractionPast } from "./sunlight";
+import { AU, SOLAR_LUMINOSITY, starlight, sunlight, visibleDiscFraction, visibleFractionPast } from "./sunlight";
 
 const SUN_RADIUS = 6.957e8;
 
@@ -95,6 +95,7 @@ describe("sunlight", () => {
 
   it("is 1 at 1 AU, pointing at the sun, with the Sun's angular size", () => {
     const light = sunlight(frames, poses([AU, 0, 0]), "station", [0, 0, 0])!;
+    expect(light.frame).toBe("sun");
     expect(light.intensity).toBeCloseTo(1, 12);
     expect(light.direction[0]).toBeCloseTo(-1, 12);
     expect(light.angularRadius * 2 * (180 / Math.PI)).toBeCloseTo(0.533, 3);
@@ -123,5 +124,58 @@ describe("sunlight", () => {
   it("is null without a luminous body", () => {
     expect(sunlight(frames.filter((f) => f.id !== "sun"), poses([AU, 0, 0]), "station", [0, 0, 0])).toBeNull();
     expect(sunlight(frames, poses([AU, 0, 0]), "nowhere", [0, 0, 0])).toBeNull();
+  });
+});
+
+describe("starlight", () => {
+  // A binary: the Sun at the origin and a cooler companion a quarter as bright, both 1 AU from the station.
+  const frames: FrameInfo[] = [
+    { id: "system", parent: null, angularVelocity: [0, 0, 0], model: null },
+    { id: "companion", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 5e8, luminosity: SOLAR_LUMINOSITY / 4, temperature: 4400 } },
+    { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: SUN_RADIUS, luminosity: SOLAR_LUMINOSITY } },
+    { id: "station", parent: "system", angularVelocity: [0, 0, 0], model: null },
+    { id: "planet", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.371e6 } },
+  ];
+  const poses = (planet: Vec3) =>
+    new Map<string, Pose>([
+      ["system", { position: [0, 0, 0], orientation: IDENTITY }],
+      ["sun", { position: [0, 0, 0], orientation: IDENTITY }],
+      ["companion", { position: [AU, AU, 0], orientation: IDENTITY }],
+      ["station", { position: [AU, 0, 0], orientation: IDENTITY }],
+      ["planet", { position: planet, orientation: IDENTITY }],
+    ]);
+  const farAway: Vec3 = [0, 0, 5 * AU];
+
+  it("gives each star its own direction, brightness and colour temperature, brightest first", () => {
+    const [sun, companion, ...rest] = starlight(frames, poses(farAway), "station", [0, 0, 0]);
+    expect(rest).toEqual([]);
+    expect(sun.frame).toBe("sun");
+    expect(sun.intensity).toBeCloseTo(1, 12);
+    expect(sun.direction[0]).toBeCloseTo(-1, 12);
+    expect(sun.temperature).toBe(5772); // none given: Sun-like
+    expect(companion.frame).toBe("companion");
+    expect(companion.intensity).toBeCloseTo(0.25, 12);
+    expect(companion.direction[1]).toBeCloseTo(1, 12);
+    expect(companion.temperature).toBe(4400);
+  });
+
+  it("eclipses one star while the other still shines", () => {
+    const lights = starlight(frames, poses([AU, 1e7, 0]), "station", [0, 0, 0]); // the planet hides the companion
+    expect(lights.map((l) => l.frame)).toEqual(["sun", "companion"]);
+    expect(lights[0].intensity).toBeCloseTo(1, 12);
+    expect(lights[1].intensity).toBe(0);
+    expect(lights[1].visibleFraction).toBe(0);
+  });
+
+  it("puts a star the planet hides after one it does not, even when the hidden one is brighter", () => {
+    const lights = starlight(frames, poses([AU - 1e7, 0, 0]), "station", [0, 0, 0]); // the planet hides the sun
+    expect(lights.map((l) => l.frame)).toEqual(["companion", "sun"]);
+    expect(sunlight(frames, poses([AU - 1e7, 0, 0]), "station", [0, 0, 0])!.intensity).toBeCloseTo(0.25, 12);
+  });
+
+  it("sums every star in the single-light summary", () => {
+    const light = sunlight(frames, poses(farAway), "station", [0, 0, 0])!;
+    expect(light.frame).toBe("sun");
+    expect(light.intensity).toBeCloseTo(1.25, 12);
   });
 });

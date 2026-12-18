@@ -28,7 +28,8 @@ public sealed record ShipParameters(
 /// <summary>
 /// Lays out a small torch ship: a cargo deck, a mid deck and a glazed top deck in a square hull, a ladder
 /// through hatches in the floors, an airlock tube on the axis below the cargo deck (its open end docks
-/// with the ring's hub port), static containers and loose crates in the hold, and a bounds box.
+/// with the ring's hub port), static containers and loose crates in the hold, a flight deck with the pilot's seat,
+/// crew seats, and a bounds box.
 /// </summary>
 public static class ShipLayout
 {
@@ -36,6 +37,9 @@ public static class ShipLayout
 
     // Ladder against the +X wall, climbing +Y through hatches in the mid and top floors.
     private const float HatchMinX = 2.3f, HatchHalfZ = 0.9f, RungX = 3.8f, LadderLineX = RungX - 0.4f;
+
+    // The flight deck's console: centre line (z), against the south wall's inner face (z = −4).
+    private const float ConsoleZ = -3.5f;
 
     // Side windows on the mid and top decks, in every wall: sill height, height and half-width.
     private const float WindowSill = 1.0f, WindowHeight = 1.6f, WindowHalfWidth = 2.8f;
@@ -116,6 +120,19 @@ public static class ShipLayout
         }
 
         markers.Add(new MarkerNode($"Crate.{crate++:000}", new Vector3(-2, p.MidFloor + 0.35f, 2), Quaternion.Identity));
+
+        // Flight deck (the top deck, under the canopy): the pilot's seat and the co-pilot's, facing the south (−Z)
+        // window over a console, clear of the ladder hatch (x > 2.3).
+        var seatY = p.TopFloor + ChairLayout.SeatHeight;
+        ChairLayout.Add(boxes, markers, "Seat.Pilot", "Pilot", new Vector3(0, seatY, ConsoleZ + 1.2f), Vector3.UnitY, -Vector3.UnitZ);
+        ChairLayout.Add(boxes, markers, "Seat.000", "CoPilot", new Vector3(-1.6f, seatY, ConsoleZ + 1.2f), Vector3.UnitY, -Vector3.UnitZ);
+        boxes.Add(Box("Console-col", "Console", new Vector3(-0.8f, p.TopFloor + 0.5f, ConsoleZ), new Vector3(3.2f, 1.0f, 0.5f)));
+
+        // Mid deck: two crew seats against the west (−X) wall, facing east.
+        foreach (var (z, i) in new[] { (-1f, 1), (1f, 2) })
+        {
+            ChairLayout.Add(boxes, markers, $"Seat.{i:000}", $"Crew{i}", new Vector3(-w + 0.8f, p.MidFloor + ChairLayout.SeatHeight, z), Vector3.UnitY, Vector3.UnitX);
+        }
 
         // The docking port, facing aft (local -Z of the marker points along -Y), up along the tube.
         markers.Add(new MarkerNode("Dock", new Vector3(0, p.PortY, 0), BoxModel.Basis(Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitY)));

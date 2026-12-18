@@ -5,13 +5,19 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 7,
+  protocolVersion: 10,
   playerId: "player-abc",
+  world: "sample",
+  worlds: [
+    { id: "nova-reach", name: "Nova Reach" },
+    { id: "sample", name: "Sample" },
+  ],
+  travelPoints: [{ id: "ring-deck", name: "Ring deck", frame: "ring" }],
   system: {
     name: "Sample",
     frames: [
       { id: "system", parent: null, angularVelocity: [0, 0, 0], model: null },
-      { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26 } },
+      { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26, temperature: 5772 } },
       { id: "moon", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 1.7e6 } },
       { id: "ring", parent: "system", angularVelocity: [0, 0, 0.31321], model: "models/ring.glb" },
     ],
@@ -41,6 +47,7 @@ const player = {
     translational: [0, 0, 0],
     euler: [0, 0, 0],
   },
+  teleport: { seq: 2, facing: [0, 0, -1] },
 };
 
 describe("parseServerMessage", () => {
@@ -65,11 +72,12 @@ describe("parseServerMessage", () => {
       { id: "system", position: [0, 0, 0], orientation: [0, 0, 0, 1] },
       { id: "ship", position: [0, 0, 12.6], orientation: [0.7071, 0, 0, 0.7071] },
     ];
-    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, crate] };
+    const seated = { ...player, id: "player-2", mode: "seated", crouching: true, interaction: "Stand up" };
+    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, seated, crate] };
     expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
-  it("rejects bodies without a positive radius or with a negative luminosity", () => {
+  it("rejects bodies without a positive radius, with a negative luminosity or a non-positive temperature", () => {
     const withBody = (body: unknown) => ({
       ...hello,
       system: { name: "Sample", frames: [{ id: "system", parent: null, angularVelocity: [0, 0, 0], model: null, body }] },
@@ -77,7 +85,20 @@ describe("parseServerMessage", () => {
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 0 })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, luminosity: -1 })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ luminosity: 1 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, luminosity: 1, temperature: 0 })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1 })))).not.toBeNull();
+  });
+
+  it("rejects a hello without the world list or travel points (older servers)", () => {
+    const { world: _w, ...noWorld } = hello;
+    const { worlds: _ws, ...noWorlds } = hello;
+    const { travelPoints: _tp, ...noPoints } = hello;
+    expect(parseServerMessage(JSON.stringify(noWorld))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(noWorlds))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(noPoints))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...hello, worlds: [{ id: "x" }] }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...hello, travelPoints: [{ id: "x", name: "X" }] }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...hello, worlds: [], travelPoints: [] }))).not.toBeNull();
   });
 
   it("rejects snapshots without frame poses (older servers)", () => {
@@ -124,6 +145,7 @@ describe("serializeClientMessage", () => {
       brake: true,
       throw: false,
       frame: "ship",
+      teleport: 3,
     };
     expect(JSON.parse(serializeClientMessage(input))).toEqual(input);
   });
@@ -135,9 +157,17 @@ describe("serializeClientMessage timeWarp", () => {
   });
 });
 
+describe("serializeClientMessage worlds and travel", () => {
+  it("serializes joinWorld and travel", () => {
+    expect(JSON.parse(serializeClientMessage({ type: "joinWorld", world: "danu" }))).toEqual({ type: "joinWorld", world: "danu" });
+    expect(JSON.parse(serializeClientMessage({ type: "travel", point: "ring-deck" }))).toEqual({ type: "travel", point: "ring-deck" });
+  });
+});
+
 describe("incompatibleServerVersion", () => {
   it("spots a hello from an older server", () => {
     expect(incompatibleServerVersion('{"type":"hello","clientId":"a","tickRate":60,"protocolVersion":2}')).toBe(2);
+    expect(incompatibleServerVersion(JSON.stringify({ ...hello, protocolVersion: 7 }))).toBe(7);
     expect(incompatibleServerVersion(JSON.stringify(hello))).toBeNull();
     expect(incompatibleServerVersion('{"type":"snapshot"}')).toBeNull();
   });

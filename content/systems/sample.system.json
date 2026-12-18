@@ -7,12 +7,20 @@
       "kind": "inertial"
     },
     {
-      "$comment": "The star, at the system's origin: a sphere that shines (radius m, luminosity W; Sun-like). No gravity yet: orbits come in M3.",
+      "$comment": "The star, at the system's origin: a sphere that shines (radius m, luminosity W, effective temperature K for its colour; Sun-like). No gravity yet: orbits come in M3.",
       "id": "sun",
       "parent": "system",
       "kind": "fixed",
       "position": [0, 0, 0],
-      "body": { "radius": 6.957e8, "luminosity": 3.828e26 }
+      "body": { "radius": 6.957e8, "luminosity": 3.828e26, "temperature": 5772 }
+    },
+    {
+      "$comment": "A K-type companion (0.7 R☉, 0.2 L☉, 4,400 K), 0.62 AU from the station: about half the main sun's light there, so everything casts two shadows, one white and one orange. Not physical (nothing orbits yet); it is here to show multiple suns.",
+      "id": "companion",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [1.496e11, 8.976e10, 2.0e10],
+      "body": { "radius": 4.87e8, "luminosity": 7.656e25, "temperature": 4400 }
     },
     {
       "$comment": "Non-rotating station frame, 1 AU from the sun in the orbital (XY) plane. Walkable with no model: open space, where anything that leaves the ring or the ship floats.",
@@ -53,5 +61,9 @@
       }
     }
   ],
-  "spawn": { "frame": "ring", "marker": "Spawn" }
+  "spawn": { "frame": "ring", "marker": "Spawn" },
+  "travelPoints": [
+    { "id": "ring-deck", "name": "Ring deck", "frame": "ring", "marker": "Spawn" },
+    { "$comment": "Open space off the ring's rim, clear of the ship's flight path (station +Z), looking back at the station.", "id": "station-view", "name": "Outside the station", "frame": "station", "position": [200, 0, 40], "facing": [-1, 0, -0.2] }
+  ]
 }

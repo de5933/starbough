@@ -1,0 +1,144 @@
+{
+  "$comment": "Fallen Branch: Nova Reach. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is a fixed frame at its semi-major axis, at a placeholder phase angle in the orbital (XY) plane; no orbits or gravity yet (M3/M4). Inclinations and eccentricities are ignored. Units: metres, watts.",
+  "name": "Nova Reach",
+  "order": 1,
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "$comment": "Nova Reach, K4V: 0.733 R☉, Teff 4,460 K; L = 4πR²σT⁴.",
+      "id": "nova-reach",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [0, 0, 0],
+      "body": {
+        "radius": 5.09948e8,
+        "luminosity": 7.33184e25,
+        "temperature": 4460
+      }
+    },
+    {
+      "$comment": "Nova Reach I, rocky: 4,144.8 km at 0.289 AU (phase 200°, placeholder).",
+      "id": "nova-reach-i",
+      "parent": "nova-reach",
+      "kind": "fixed",
+      "position": [-4.0626468e10, -1.4786825e10, 0],
+      "body": {
+        "radius": 4.1448e6
+      }
+    },
+    {
+      "$comment": "Nova Reach II, rocky: 4,803.3 km at 0.606 AU (phase 290°, placeholder).",
+      "id": "nova-reach-ii",
+      "parent": "nova-reach",
+      "kind": "fixed",
+      "position": [3.1006284e10, -8.5189065e10, 0],
+      "body": {
+        "radius": 4.8033e6
+      }
+    },
+    {
+      "$comment": "Goibniu, gas giant: 73,424.5 km (1 bar) at 5.13 AU (phase 45°, placeholder). Its ring (99,100–113,800 km) is not modelled.",
+      "id": "goibniu",
+      "parent": "nova-reach",
+      "kind": "fixed",
+      "position": [5.4265996e11, 5.4265996e11, 0],
+      "body": {
+        "radius": 7.34245e7
+      }
+    },
+    {
+      "$comment": "Goibniu's dwarf moon, Safford's host. Placeholders: 15 km radius, 130,000 km from Goibniu (just outside the ring's 113,800 km outer edge), 60° from the sunward direction. Occludes only.",
+      "id": "safford-host",
+      "parent": "goibniu",
+      "kind": "fixed",
+      "position": [3.3646476e7, -1.2557036e8, 0],
+      "body": {
+        "radius": 15000
+      }
+    },
+    {
+      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Stations don't orbit yet.",
+      "id": "safford",
+      "parent": "safford-host",
+      "kind": "fixed",
+      "position": [-2773.9, -2773.1, 19611.6],
+      "walkable": true
+    },
+    {
+      "$comment": "Safford Ring B: the network standard, 0.5 g at the 111.8 m deck from 2.000 rpm (ω = 0.20944 rad/s, ω²r = 4.904 m/s²). One full ring, one 20 m deck (canon: a 5-deck stack); its counter-rotating twin and Rings A, C, D are not modelled.",
+      "id": "ring-b",
+      "parent": "safford",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-ring.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Goibniu's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "id": "goibniu-view",
+      "parent": "goibniu",
+      "kind": "fixed",
+      "position": [-1.8040313e7, -2.0620173e8, 7.5337974e7],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Nova Reach I's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "id": "nova-reach-i-view",
+      "parent": "nova-reach-i",
+      "kind": "fixed",
+      "position": [5.842257e6, 1.0119086e7, 4.2528153e6],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Nova Reach II's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "id": "nova-reach-ii-view",
+      "parent": "nova-reach-ii",
+      "kind": "fixed",
+      "position": [-1.1726743e7, 6.7704383e6, 4.9284761e6],
+      "walkable": true
+    }
+  ],
+  "spawn": {
+    "frame": "ring-b",
+    "marker": "Spawn"
+  },
+  "travelPoints": [
+    {
+      "id": "safford-deck",
+      "name": "Safford — Ring B deck",
+      "frame": "ring-b",
+      "marker": "Spawn"
+    },
+    {
+      "id": "safford-hub",
+      "name": "Safford — open space by the hub",
+      "frame": "safford",
+      "position": [0, 0, 25],
+      "facing": [0, 0, -1]
+    },
+    {
+      "id": "goibniu",
+      "name": "Goibniu — sunlit side",
+      "frame": "goibniu-view",
+      "position": [0, 0, 0],
+      "facing": [0.0819, 0.936117, -0.34202]
+    },
+    {
+      "id": "nova-reach-i",
+      "name": "Nova Reach I — sunlit side",
+      "frame": "nova-reach-i-view",
+      "position": [0, 0, 0],
+      "facing": [-0.469846, -0.813798, -0.34202]
+    },
+    {
+      "id": "nova-reach-ii",
+      "name": "Nova Reach II — sunlit side",
+      "frame": "nova-reach-ii-view",
+      "position": [0, 0, 0],
+      "facing": [0.813798, -0.469846, -0.34202]
+    }
+  ]
+}

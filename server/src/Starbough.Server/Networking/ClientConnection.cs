@@ -6,9 +6,17 @@ namespace Starbough.Server.Networking;
 public sealed class ClientConnection(string id, WebSocket socket)
 {
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private string? _world;
 
     public string Id { get; } = id;
     public WebSocket Socket { get; } = socket;
+
+    /// <summary>The world whose snapshots this client gets; null while (re)joining, before its hello has gone out.</summary>
+    public string? World
+    {
+        get => Volatile.Read(ref _world);
+        set => Volatile.Write(ref _world, value);
+    }
 
     public async Task SendAsync(ServerMessage message, CancellationToken cancellationToken)
     {

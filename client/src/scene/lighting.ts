@@ -17,6 +17,46 @@ export function sunLightIntensity(irradiance: number): number {
   return Math.min(SUN_LIGHT_MAX, SUN_LIGHT_AT_1AU * Math.sqrt(irradiance));
 }
 
+/** A star's light dimmer than this (scene intensity) is switched off, with its shadows: under 1% of the light at 1 AU. */
+export const SUN_LIGHT_FLOOR = 0.02;
+/** Most stars lit at once (the brightest); each is a directional light in every lit material. */
+export const MAX_SUN_LIGHTS = 3;
+/** Most stars casting shadows at once (the brightest lit ones): each is a cascaded shadow map, rendered every frame. */
+export const MAX_SHADOWED_SUNS = 2;
+
+/**
+ * Scene light intensity of each star, given each one's irradiance (1 = full sunlight at 1 AU). The eye adapts to all
+ * the light at once, not to each star, so the total is compressed as sunLightIntensity does, and each star keeps
+ * its true share of it: a companion half as bright as the main star gives half its light, and a second shadow as
+ * deep. Stars below SUN_LIGHT_FLOOR are 0 (off).
+ */
+export function sunLightIntensities(irradiances: readonly number[]): number[] {
+  const valid = irradiances.map((i) => (i > 0 && Number.isFinite(i) ? i : 0));
+  const total = valid.reduce((a, b) => a + b, 0);
+  const exposure = total > 0 ? sunLightIntensity(total) / total : 0;
+  return valid.map((i) => {
+    const power = i * exposure;
+    return power >= SUN_LIGHT_FLOOR ? power : 0;
+  });
+}
+
+/** Irradiance (fraction of 1 AU sunlight) at which a star's lens flare is at its faintest; dimmer stars have none. */
+export const FLARE_FAINTEST = 1e-10;
+/** Strength of the faintest lens flare (0–1). */
+export const FLARE_MIN = 0.15;
+
+/**
+ * Strength (0–1) of a star's lens flare and disc for its unobstructed irradiance: logarithmic, as the eye sees
+ * brightness (one decade of irradiance is 2.5 magnitudes), so a companion star hundreds of AU away (1e-8, brighter
+ * than Venus from Earth) still flares, faintly. 1 from full sunlight at 1 AU up; FLARE_MIN at FLARE_FAINTEST; 0 below.
+ */
+export function flareStrength(irradiance: number): number {
+  if (!(irradiance >= FLARE_FAINTEST)) return 0; // also catches NaN
+  if (irradiance >= 1) return 1;
+  const decades = Math.log10(irradiance) / Math.log10(FLARE_FAINTEST); // 0 at 1, 1 at the faintest
+  return 1 - (1 - FLARE_MIN) * decades;
+}
+
 /** Sun shadows reach this far from the camera (m): across a 100 m ring and the ship docked on its axis. */
 export const SUN_SHADOW_MAX_Z = 250;
 export const SUN_CASCADES = 4;

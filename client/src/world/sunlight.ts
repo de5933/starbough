@@ -3,6 +3,7 @@
 
 import { add, conjugate, cross, dot, length, rotate, scale, sub, type Vec3 } from "../math/vec";
 import type { FrameInfo } from "../net/protocol";
+import { SOLAR_TEMPERATURE } from "./blackbody";
 import type { Pose } from "./frames";
 
 /** One astronomical unit (m). */
@@ -13,6 +14,8 @@ export const SOLAR_LUMINOSITY = 3.828e26;
 export const SOLAR_FLUX_1AU = SOLAR_LUMINOSITY / (4 * Math.PI * AU * AU);
 
 export interface Sunlight {
+  /** The frame of the star this is (the brightest one's, with several). */
+  frame: string;
   direction: Vec3;
   intensity: number;
   /** Angular radius of the light's disc as seen by the player (rad). */
@@ -21,44 +24,64 @@ export interface Sunlight {
   visibleFraction: number;
 }
 
+/** One star's light at the player (see starlight). */
+export interface Starlight extends Sunlight {
+  /** The star's effective temperature (K): its light's colour. */
+  temperature: number;
+}
+
 /**
- * Light from the system's luminous bodies at the player: `direction` is a unit vector toward the light, in the
- * player's frame axes; `intensity` is 1 for unobstructed sunlight at 1 AU, scaling with inverse square and
- * multiplied by the visible fraction of the star's disc. Null if there is no light source.
- *
- * With several stars, `direction`, `angularRadius` and `visibleFraction` are the brightest one's as it reaches
- * the player, and `intensity` sums them all.
+ * Light from each of the system's luminous bodies at the player, brightest first (ties keep the frames' order):
+ * `direction` is a unit vector toward the star, in the player's frame axes; `intensity` is 1 for unobstructed
+ * sunlight at 1 AU, scaling with inverse square and multiplied by the visible fraction of the star's disc. Stars
+ * the player is inside are left out. Each star is eclipsed by every other body, stars included.
  */
-export function sunlight(frames: FrameInfo[], poses: Map<string, Pose>, playerFrame: string, playerPosition: Vec3): Sunlight | null {
+export function starlight(frames: readonly FrameInfo[], poses: ReadonlyMap<string, Pose>, playerFrame: string, playerPosition: Vec3): Starlight[] {
   const frame = poses.get(playerFrame);
-  if (!frame) return null;
+  if (!frame) return [];
   // Root coordinates: positions run to ~1e11 m, fine in doubles; every direction below is a difference first.
   const eye = add(frame.position, rotate(frame.orientation, playerPosition));
   const spheres = frames.flatMap((f) => {
     const pose = poses.get(f.id);
-    return f.body && pose ? [{ id: f.id, centre: pose.position, radius: f.body.radius, luminosity: f.body.luminosity ?? 0 }] : [];
+    return f.body && pose ? [{ id: f.id, centre: pose.position, body: f.body }] : [];
   });
 
-  let best: Sunlight | null = null;
-  let total = 0;
+  const lights: Starlight[] = [];
   for (const star of spheres) {
-    if (star.luminosity <= 0) continue;
+    const luminosity = star.body.luminosity ?? 0;
+    if (luminosity <= 0) continue;
     const toStar = sub(star.centre, eye);
     const distance = length(toStar);
-    if (distance <= star.radius) continue; // inside the star: no sensible direction
-    const occluders = spheres.filter((s) => s.id !== star.id);
-    const visible = occluders.reduce((v, o) => v * visibleFractionPast(eye, star.centre, star.radius, o.centre, o.radius), 1);
-    const intensity = (star.luminosity / (4 * Math.PI * distance * distance) / SOLAR_FLUX_1AU) * visible;
-    total += intensity;
-    const light: Sunlight = {
+    if (distance <= star.body.radius) continue; // inside the star: no sensible direction
+    const visible = spheres
+      .filter((s) => s.id !== star.id)
+      .reduce((v, o) => v * visibleFractionPast(eye, star.centre, star.body.radius, o.centre, o.body.radius), 1);
+    lights.push({
+      frame: star.id,
       direction: rotate(conjugate(frame.orientation), scale(toStar, 1 / distance)),
-      intensity,
-      angularRadius: Math.asin(star.radius / distance),
+      intensity: (luminosity / (4 * Math.PI * distance * distance) / SOLAR_FLUX_1AU) * visible,
+      angularRadius: Math.asin(star.body.radius / distance),
       visibleFraction: visible,
-    };
-    if (!best || intensity > best.intensity || (best.intensity === 0 && intensity === 0 && visible > best.visibleFraction)) best = light;
+      temperature: star.body.temperature ?? SOLAR_TEMPERATURE,
+    });
   }
-  return best && { ...best, intensity: total };
+  // Brightest first; among stars wholly eclipsed, the least hidden one first.
+  return lights.sort((a, b) => b.intensity - a.intensity || b.visibleFraction - a.visibleFraction);
+}
+
+/**
+ * All the light at the player as one: `intensity` sums every star's; `frame`, `direction`, `angularRadius` and
+ * `visibleFraction` are the brightest one's as it reaches the player. Null if there is no light source.
+ */
+export function sunlight(frames: readonly FrameInfo[], poses: ReadonlyMap<string, Pose>, playerFrame: string, playerPosition: Vec3): Sunlight | null {
+  return summarise(starlight(frames, poses, playerFrame, playerPosition));
+}
+
+/** The brightest of `lights` (brightest first, as starlight gives them), with the intensity of them all. */
+export function summarise(lights: readonly Starlight[]): Sunlight | null {
+  if (lights.length === 0) return null;
+  const { frame, direction, angularRadius, visibleFraction } = lights[0];
+  return { frame, direction, angularRadius, visibleFraction, intensity: lights.reduce((sum, l) => sum + l.intensity, 0) };
 }
 
 /**

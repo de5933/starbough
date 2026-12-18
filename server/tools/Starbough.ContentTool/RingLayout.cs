@@ -2,7 +2,11 @@ using System.Numerics;
 
 namespace Starbough.ContentTool;
 
-/// <summary>Ring habitat dimensions in metres. Spin axis is +Z through the origin.</summary>
+/// <summary>
+/// Ring habitat dimensions in metres. Spin axis is +Z through the origin. With <see cref="ArcDegrees"/> it is a
+/// short arc-module instead of a full ring: <see cref="DeckSegments"/> (odd) segments centred on the spoke,
+/// closed by end bulkheads and balanced by a co-rotating ballast block opposite.
+/// </summary>
 public sealed record RingParameters(
     float DeckRadius,
     float DeckWidth,
@@ -13,19 +17,48 @@ public sealed record RingParameters(
     int HubSegments,
     float SpokeAngleDegrees,
     float SpokeDepth,
-    float SpawnAngleDegrees)
+    float SpawnAngleDegrees,
+    float? ArcDegrees = null,
+    int FloorWindowCount = 4)
 {
     public static readonly RingParameters Default = new(
         DeckRadius: 100, DeckWidth: 12, DeckHeight: 5, DeckSegments: 120,
         HubRadius: 12, HubLength: 12, HubSegments: 24,
         SpokeAngleDegrees: 90, SpokeDepth: 3, SpawnAngleDegrees: 84);
+
+    /// <summary>
+    /// Fallen Branch's Safford network standard: 0.5 g at 111.8 m from 2.000 rpm (ω²r = 4.904 m/s²). One deck,
+    /// 20 m wide (the canon 5-deck tube is 22.5 m across at its widest), in place of the canon's stack of decks.
+    /// </summary>
+    public static readonly RingParameters Safford = Default with { DeckRadius = 111.8f, DeckWidth = 20 };
+
+    /// <summary>
+    /// A Safford arc-module spanning <paramref name="arcDegrees"/>: the smallest odd number of segments no wider
+    /// than about 3° (so the spoke sits on the middle one), one floor pane, and the spawn two segments
+    /// antispinward of the spoke, facing it.
+    /// </summary>
+    public static RingParameters SaffordArc(float arcDegrees)
+    {
+        var segments = (int)MathF.Ceiling(arcDegrees / 3f);
+        segments += 1 - segments % 2;
+        var step = arcDegrees / segments;
+        return Safford with
+        {
+            ArcDegrees = arcDegrees,
+            DeckSegments = segments,
+            SpawnAngleDegrees = Safford.SpokeAngleDegrees - 2 * step,
+            FloorWindowCount = 1,
+        };
+    }
 }
 
 /// <summary>
 /// Lays out a spinning ring: a deck of box segments (floor, side walls, ceiling), a hub drum on the axis
 /// with a docking port in its north (+Z) cap, and one spoke shaft with a ladder between them. Boxes use a
 /// local basis per angle: X tangential (spinward), Y radially inward (local "up" on the deck), Z along the
-/// spin axis. A bounds box claims the habitat for the ring's frame.
+/// spin axis. Three chairs face the south side wall's window nearest the spawn. A bounds box claims the habitat for the ring's frame. An arc-module (see
+/// <see cref="RingParameters.ArcDegrees"/>) has deck segments only across its arc, centred on the spoke, end
+/// bulkheads, a ballast block on a truss opposite the arc, and bounds round the arc and the hub-to-ballast spine.
 /// </summary>
 public static class RingLayout
 {
@@ -47,6 +80,13 @@ public static class RingLayout
     public const int FloorWindowCount = 4;
     public const float FloorWindowLength = 3f, FloorWindowWidth = 2.5f;
 
+    // Chairs by the side-wall window nearest the spawn: how many, how far apart along the deck, how far from the wall.
+    public const int LoungeSeats = 3;
+    public const float LoungeSpacing = 1.0f, LoungeFromWall = 1.4f;
+
+    /// <summary>Side of the arc-module's cubic ballast block (inert quarried rock in a shell).</summary>
+    public const float BallastSize = 8f;
+
     public static BoxModel Build(RingParameters p)
     {
         var boxes = new List<BoxNode>();
@@ -55,20 +95,27 @@ public static class RingLayout
 
         var halfW = p.DeckWidth / 2;
         var ceilingR = p.DeckRadius - p.DeckHeight;
-        var deckStep = 2 * MathF.PI / p.DeckSegments;
+        var arc = p.ArcDegrees is { } arcDegrees ? Deg(arcDegrees) : (float?)null;
+        if (arc is not null && p.DeckSegments % 2 == 0)
+        {
+            throw new ArgumentException("An arc-module needs an odd number of deck segments, so the spoke is on the middle one");
+        }
+
+        var deckStep = arc is { } span ? span / p.DeckSegments : 2 * MathF.PI / p.DeckSegments;
+        var firstAngle = arc is { } span2 ? spoke - span2 / 2 + deckStep / 2 : 0f; // centre of segment 0
         var hubStep = 2 * MathF.PI / p.HubSegments;
         var shaftWidth = 2 * p.HubRadius * MathF.Tan(hubStep / 2); // one hub segment wide
         var shaftDepth = p.SpokeDepth;
-        var spokeDeckIndex = (int)MathF.Round(spoke / deckStep);
+        var spokeDeckIndex = (int)MathF.Round((spoke - firstAngle) / deckStep);
         var spokeHubIndex = (int)MathF.Round(spoke / hubStep);
-        var floorWindowFirst = (int)MathF.Round(Deg(p.SpawnAngleDegrees) / deckStep) + 1;
-        var floorWindows = Enumerable.Range(0, FloorWindowCount)
-            .Select(k => (floorWindowFirst + k * p.DeckSegments / FloorWindowCount) % p.DeckSegments)
+        var floorWindowFirst = (int)MathF.Round((Deg(p.SpawnAngleDegrees) - firstAngle) / deckStep) + 1;
+        var floorWindows = Enumerable.Range(0, p.FloorWindowCount)
+            .Select(k => (floorWindowFirst + k * p.DeckSegments / p.FloorWindowCount) % p.DeckSegments)
             .ToHashSet();
 
         for (var i = 0; i < p.DeckSegments; i++)
         {
-            var a = i * deckStep;
+            var a = firstAngle + i * deckStep;
             var floorLen = 2 * p.DeckRadius * MathF.Tan(deckStep / 2);
             var stripe = i / 5 % 2 == 0 ? "DeckA" : "DeckB";
             if (floorWindows.Contains(i))
@@ -144,7 +191,14 @@ public static class RingLayout
         // The ring's frame owns the habitat: the deck's radius and the hub's length, plus a little past the port.
         var reach = p.DeckRadius + Shell + 1;
         var boundsZ = Math.Max(halfW + Shell, p.HubLength / 2 + Shell) + BoundsReach;
-        boxes.Add(new BoxNode("Habitat-bounds", "Bounds", Vector3.Zero, Quaternion.Identity, new Vector3(2 * reach, 2 * reach, 2 * boundsZ)));
+        if (arc is { } arcSpan)
+        {
+            AddArcEnds(boxes, p, spoke, arcSpan, boundsZ);
+        }
+        else
+        {
+            boxes.Add(new BoxNode("Habitat-bounds", "Bounds", Vector3.Zero, Quaternion.Identity, new Vector3(2 * reach, 2 * reach, 2 * boundsZ)));
+        }
 
         // Spoke shaft from the hub surface to the deck ceiling.
         var shaftOuter = ceilingR + Shell;
@@ -189,7 +243,61 @@ public static class RingLayout
         var back = -Tangent(spawnA);
         markers.Add(new MarkerNode("Spawn", Radial(spawnA) * p.DeckRadius, Basis(Vector3.Cross(up, back), up, back)));
 
+        // A row of chairs facing the south (−Z) side wall's window nearest the spawn (the antispinward one on a tie).
+        var spawnIndex = (int)MathF.Round((spawnA - firstAngle) / deckStep);
+        var lounge = Enumerable.Range(0, p.DeckSegments)
+            .Where(i => i % WallWindowEvery == WallWindowEvery / 2)
+            .OrderBy(i => Math.Abs(i - spawnIndex)).ThenBy(i => i)
+            .First();
+        var loungeA = firstAngle + lounge * deckStep;
+        for (var k = 0; k < LoungeSeats; k++)
+        {
+            var t = (k - (LoungeSeats - 1) / 2f) * LoungeSpacing;
+            var seat = Radial(loungeA) * (p.DeckRadius - ChairLayout.SeatHeight) + Tangent(loungeA) * t + Vector3.UnitZ * (-halfW + LoungeFromWall);
+            ChairLayout.Add(boxes, markers, $"Seat.{k:000}", $"Lounge{k}", seat, Inward(loungeA), -Vector3.UnitZ);
+        }
+
         return new BoxModel(boxes, markers);
+    }
+
+    /// <summary>
+    /// What closes an arc-module: a bulkhead across the deck's cross-section at each end of the arc, a ballast
+    /// block on a truss from the hub diametrically opposite the spoke (the co-rotating balance weight; the
+    /// canon's counter-rotating pair is left out), and bounds: one box round the arc, one along the
+    /// spine from the deck through the hub to the ballast.
+    /// </summary>
+    private static void AddArcEnds(List<BoxNode> boxes, RingParameters p, float spoke, float arc, float boundsZ)
+    {
+        var halfW = p.DeckWidth / 2;
+        var inner = p.DeckRadius - p.DeckHeight - Shell; // the side walls' inner edge
+        var outer = p.DeckRadius + 2 * Shell; // the floor's underside
+        foreach (var side in new[] { -1, 1 })
+        {
+            // Just outside the end of the arc, a shell thick, square to the deck there.
+            var end = spoke + side * arc / 2;
+            boxes.Add(Box($"EndWall{(side < 0 ? "Aft" : "Fore")}-col", "Wall", end, (inner + outer) / 2, 0, side * Shell / 2,
+                new Vector3(Shell, outer - inner, p.DeckWidth + 2 * Shell)));
+        }
+
+        var opposite = spoke + MathF.PI;
+        var ballastCentre = p.DeckRadius - p.DeckHeight / 2;
+        boxes.Add(Box("Ballast-col", "Ballast", opposite, ballastCentre, 0, 0, new Vector3(BallastSize, BallastSize, BallastSize)));
+        var trussInner = p.HubRadius + Shell;
+        var trussOuter = ballastCentre - BallastSize / 2;
+        boxes.Add(Box("BallastTruss-col", "Spoke", opposite, (trussInner + trussOuter) / 2, 0, 0, new Vector3(1.5f, trussOuter - trussInner, 1.5f)));
+
+        // Bounds round the arc: radially from just inside the ceiling to just outside the floor, along the chord.
+        var half = arc / 2;
+        var arcInner = inner * MathF.Cos(half) - 1;
+        var arcOuter = outer + 1;
+        var arcLength = 2 * (outer * MathF.Sin(half) + Shell) + 2;
+        boxes.Add(Box("Arc-bounds", "Bounds", spoke, (arcInner + arcOuter) / 2, 0, 0, new Vector3(arcLength, arcOuter - arcInner, 2 * boundsZ)));
+
+        // The spine: from the deck at the spoke, through the hub, to past the ballast; as wide as the hub.
+        var spineOut = p.DeckRadius + 1;
+        var spineBack = ballastCentre + BallastSize / 2 + 1;
+        var spineWidth = 2 * (p.HubRadius + Shell + 1);
+        boxes.Add(Box("Spine-bounds", "Bounds", spoke, (spineOut - spineBack) / 2, 0, 0, new Vector3(spineWidth, spineOut + spineBack, 2 * boundsZ)));
     }
 
     /// <summary>

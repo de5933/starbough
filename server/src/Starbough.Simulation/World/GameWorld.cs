@@ -49,6 +49,7 @@ public sealed class GameWorld : IDisposable
 
         SpawnFrame = spawnSpace.Frame;
         SpawnPoint = spawnSpace.Layout.FindMarker(spawn.Marker) ?? throw new InvalidDataException($"No marker '{spawn.Marker}' in spawn frame");
+        TravelPoints = system.TravelPoints.Select(Resolve).ToList();
 
         foreach (var space in _spaces.Values)
         {
@@ -63,6 +64,15 @@ public sealed class GameWorld : IDisposable
     }
 
     public SystemDefinition System { get; }
+
+    /// <summary>The system's display name.</summary>
+    public string Name => System.Name;
+
+    /// <summary>Fast travel points, in the system file's order.</summary>
+    public IReadOnlyList<TravelPoint> TravelPoints { get; }
+
+    /// <summary>How many players are in the world.</summary>
+    public int PlayerCount => _entities.Values.Count(e => e is Player);
     public CharacterSettings Settings { get; }
     public ReferenceFrame SpawnFrame { get; }
     public Marker SpawnPoint { get; }
@@ -77,18 +87,106 @@ public sealed class GameWorld : IDisposable
     public Player AddPlayer(string id, Vector3d? centre = null, string? frame = null)
     {
         var space = frame is null ? _spaces[SpawnFrame.Id] : _spaces.TryGetValue(frame, out var s) ? s : throw new ArgumentException($"Frame '{frame}' is not walkable", nameof(frame));
-        var up = SpawnPoint.Up;
-        if (centre is { } at)
-        {
-            var weight = GravityField.For(System.Frames, space.Frame, Time).Evaluate(at, Vector3d.Zero).Static;
-            up = weight.Length > 1e-6 ? -weight.Normalized() : ReferenceEquals(space.Frame, SpawnFrame) ? up : Vector3d.UnitY;
-        }
-
-        centre ??= SpawnPoint.Position + up * (Settings.Height / 2 + 0.02);
-        var body = space.Physics.AddCharacter(centre.Value, Quaterniond.FromTo(Vector3d.UnitY, up), Settings.Radius, Settings.SegmentLength, Settings.Mass);
-        var player = new Player(id, space.Frame, body, up) { Input = CharacterInput.None with { View = SpawnPoint.Forward } };
+        var (at, up) = centre is { } c
+            ? (c, UpAt(space, c) ?? (ReferenceEquals(space.Frame, SpawnFrame) ? SpawnPoint.Up : Vector3d.UnitY))
+            : StandingOn(SpawnPoint);
+        var player = new Player(id, space.Frame, AddCharacter(space, at, up), up) { Input = CharacterInput.None with { View = SpawnPoint.Forward } };
         _entities.Add(id, player);
         return player;
+    }
+
+    /// <summary>
+    /// Fast travel: moves the player to the travel point <paramref name="travelPointId"/>, into its frame, at rest
+    /// relative to that frame, standing up against the local gravity (on a marker: the marker's up) and looking along
+    /// the point's facing. Lets go of anything carried and of any ladder. Returns false for an unknown player or point.
+    /// </summary>
+    public bool Teleport(string playerId, string travelPointId)
+    {
+        if (!_entities.TryGetValue(playerId, out var e) || e is not Player player || TravelPoints.FirstOrDefault(t => t.Id == travelPointId) is not { } point)
+        {
+            return false;
+        }
+
+        Teleport(player, point);
+        return true;
+    }
+
+    private void Teleport(Player player, TravelPoint point)
+    {
+        var from = _spaces[player.Frame.Id];
+        if (player.Carrying is { } held)
+        {
+            Release(held, from);
+        }
+
+        from.Physics.Remove(player.Body);
+
+        var to = _spaces[point.Frame.Id];
+        Vector3d centre, up, facing;
+        if (point.Marker is { } marker)
+        {
+            (centre, up) = StandingOn(marker);
+            facing = Level(point.Facing ?? marker.Forward, up) ?? Orthogonal(up);
+        }
+        else
+        {
+            centre = point.Position!.Value;
+            var wanted = point.Facing ?? -Vector3d.UnitZ;
+            up = UpAt(to, centre) ?? Orthogonal(wanted);
+            facing = Level(wanted, up) ?? Orthogonal(up);
+        }
+
+        player.Crouching = false;
+        player.Body = AddCharacter(to, centre, up);
+        player.Frame = to.Frame;
+        player.Up = up;
+        player.Mode = CharacterMode.Walking;
+        player.Ladder = null;
+        player.Seat = null;
+        player.Grounded = false;
+        player.Input = CharacterInput.None with { View = facing, ViewUp = up };
+        player.InputFrame = null;
+        player.LastTeleport = new TeleportView((player.LastTeleport?.Seq ?? 0) + 1, facing);
+    }
+
+    private TravelPoint Resolve(TravelPointEntry entry)
+    {
+        var space = _spaces.TryGetValue(entry.Frame, out var s) ? s : throw new InvalidDataException($"{System.Name}: travel point '{entry.Id}': frame '{entry.Frame}' is not walkable");
+        Marker? marker = null;
+        if (entry.Marker is { } name)
+        {
+            marker = space.Layout.FindMarker(name) ?? throw new InvalidDataException($"{System.Name}: travel point '{entry.Id}': no marker '{name}' in frame '{entry.Frame}'");
+        }
+
+        static Vector3d? Vec(double[]? v) => v is { Length: 3 } ? new Vector3d(v[0], v[1], v[2]) : null;
+        return new TravelPoint(entry.Id, entry.Name, space.Frame, marker, Vec(entry.Position), Vec(entry.Facing)?.Normalized());
+    }
+
+    /// <summary>Body centre and up for a player standing on <paramref name="marker"/>.</summary>
+    private (Vector3d Centre, Vector3d Up) StandingOn(Marker marker) => (marker.Position + marker.Up * (Settings.Height / 2 + 0.02), marker.Up);
+
+    /// <summary>Up against the static apparent gravity at <paramref name="at"/>, or null where there is none.</summary>
+    private Vector3d? UpAt(FrameSpace space, Vector3d at)
+    {
+        var weight = GravityField.For(System.Frames, space.Frame, Time).Evaluate(at, Vector3d.Zero).Static;
+        return weight.Length > 1e-6 ? -weight.Normalized() : null;
+    }
+
+    private BepuPhysics.BodyHandle AddCharacter(FrameSpace space, Vector3d centre, Vector3d up) =>
+        space.Physics.AddCharacter(centre, Quaterniond.FromTo(Vector3d.UnitY, up), Settings.Radius, Settings.SegmentLength, Settings.Mass);
+
+    /// <summary><paramref name="v"/> made perpendicular to <paramref name="up"/> and unit length, or null if it is (nearly) along it.</summary>
+    public static Vector3d? Level(Vector3d v, Vector3d up, double minimum = 1e-3)
+    {
+        var level = v - up * Vector3d.Dot(v, up);
+        return level.Length < minimum * v.Length || v.Length == 0 ? null : level.Normalized();
+    }
+
+    /// <summary>A unit vector perpendicular to <paramref name="v"/>: the frame's +Z levelled against it if it can be, else +Y, else +X.</summary>
+    public static Vector3d Orthogonal(Vector3d v)
+    {
+        var axis = v.Normalized();
+        return Level(Vector3d.UnitZ, axis, 0.1) ?? Level(Vector3d.UnitY, axis, 0.1) ?? Level(Vector3d.UnitX, axis, 0.1)!.Value;
     }
 
     public bool Remove(string id)
@@ -115,13 +213,33 @@ public sealed class GameWorld : IDisposable
     /// Queues a player's input. <paramref name="viewFrame"/> names the frame its view vectors are in
     /// (default: the player's own); they are turned into the player's frame when used.
     /// </summary>
-    public void SetInput(string playerId, CharacterInput input, string? viewFrame = null)
+    /// <param name="teleportsSeen">
+    /// The last teleport (<see cref="TeleportView.Seq"/>) the client had applied when it sent the input, if it says. While it is
+    /// behind, the input's view is from before the teleport: it is ignored and the view the teleport set kept.
+    /// </param>
+    public void SetInput(string playerId, CharacterInput input, string? viewFrame = null, int? teleportsSeen = null)
     {
         if (_entities.TryGetValue(playerId, out var e) && e is Player p)
         {
+            if (teleportsSeen is { } seen && p.LastTeleport is { } last && seen < last.Seq)
+            {
+                p.Input = p.Input.MergeNewer(input with { View = p.Input.View, ViewUp = p.Input.ViewUp });
+                return;
+            }
+
             p.Input = p.Input.MergeNewer(input);
             p.InputFrame = viewFrame;
         }
+    }
+
+    /// <summary>
+    /// Advances the clock without stepping physics: for a world nobody is in. Frames on rails move on with the
+    /// clock; bodies stay where they are in their frames until the world is stepped again.
+    /// </summary>
+    public void Idle(double dt)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(dt);
+        Time += dt;
     }
 
     public void Step(double dt)
@@ -162,7 +280,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching)) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching), pl.LastTeleport) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 
@@ -251,10 +369,13 @@ public sealed class GameWorld : IDisposable
                 entity.Body = to.Physics.AddCharacter(state.Position, state.Orientation, Settings.Radius, Settings.SegmentLengthFor(player.Crouching), Settings.Mass);
                 to.Physics.SetVelocity(entity.Body, state.Velocity);
                 player.Up = FrameTree.Rotation(from.Kinematics, to.Kinematics).Rotate(player.Up).Normalized();
-                if (player.Mode == CharacterMode.Climbing)
+                if (player.Mode is CharacterMode.Climbing or CharacterMode.Seated)
                 {
+                    // Ladders and seats stay behind in their frame (a seat outside its frame's bounds, say).
                     player.Mode = CharacterMode.Floating;
                     player.Ladder = null;
+                    player.Seat = null;
+                    gravity = GravityMode.Full;
                 }
 
                 break;
@@ -285,6 +406,11 @@ public sealed class GameWorld : IDisposable
         var weight = felt.Static;
 
         var view = input.View == Vector3d.Zero ? SpawnPoint.Forward : input.View.Normalized();
+        if (player.Mode == CharacterMode.Seated)
+        {
+            UpdateSeated(player, space, input, view);
+            return;
+        }
 
         // Up follows the local gravity, turning smoothly. Floating, there is no "down" worth the name:
         // up is wherever the player has rolled the camera to. On a ladder, up turns to lie along it.
@@ -316,7 +442,8 @@ public sealed class GameWorld : IDisposable
         // Interact picks the most specific thing: drop what you hold, else pick up the crate you look at,
         // else grab the ladder.
         var crateInView = player.Carrying is null && player.Mode != CharacterMode.Climbing ? CrateInView(space, eye, view) : null;
-        if (crateInView is not null)
+        var seatInView = player.Carrying is null && player.Mode != CharacterMode.Climbing && crateInView is null ? SeatInView(player, space, eye, view) : null;
+        if (crateInView is not null || seatInView is not null)
         {
             canGrab = false;
         }
@@ -333,6 +460,11 @@ public sealed class GameWorld : IDisposable
             crateInView.Plumb = null;
             physics.SetGravityMode(crateInView.Body, GravityMode.None);
             input = input with { Interact = false };
+        }
+        else if (input.Interact && seatInView is { } seat)
+        {
+            SitDown(player, space, seat);
+            return;
         }
 
         if (player.Carrying is not null)
@@ -414,6 +546,7 @@ public sealed class GameWorld : IDisposable
         player.Interaction = player.Carrying is not null ? "Drop crate"
             : player.Mode == CharacterMode.Climbing ? "Let go of ladder"
             : crateInView is not null ? "Pick up crate"
+            : seatInView is { } offered ? Seating.Prompt(offered.Name)
             : canGrab ? "Climb ladder"
             : null;
 
@@ -421,6 +554,96 @@ public sealed class GameWorld : IDisposable
         {
             DropCrate(player, space, eye + view * 0.6, velocity);
         }
+    }
+
+    /// <summary>
+    /// A seated player: held on the seat, at rest in its frame, up along the seat's up, gravity off (the seat bears it).
+    /// The view is free. Interact or jump gets up; a dropped crate still falls from the eye.
+    /// </summary>
+    private void UpdateSeated(Player player, FrameSpace space, CharacterInput input, Vector3d view)
+    {
+        var seat = player.Seat!.Value;
+        if (input.Interact || input.Jump)
+        {
+            StandUp(player, space);
+            return;
+        }
+
+        HoldOnSeat(player, space.Physics, seat);
+        player.Interaction = "Stand up";
+        if (input.Drop)
+        {
+            DropCrate(player, space, Seating.SeatedCentre(seat.Position, seat.Up, Settings) + seat.Up * Settings.EyeOffsetFor(true) + view * 0.6, Vector3d.Zero);
+        }
+    }
+
+    /// <summary>Puts the player's (crouched) body on the seat, at rest and upright on it, out of gravity's reach.</summary>
+    private void HoldOnSeat(Player player, FramePhysicsSpace physics, Marker seat)
+    {
+        player.Up = seat.Up;
+        player.Grounded = true;
+        physics.SetOrientation(player.Body, Quaterniond.FromTo(Vector3d.UnitY, seat.Up));
+        physics.SetPosition(player.Body, Seating.SeatedCentre(seat.Position, seat.Up, Settings));
+        physics.SetVelocity(player.Body, Vector3d.Zero);
+        physics.SetGravityMode(player.Body, GravityMode.None);
+    }
+
+    /// <summary>Sits the player in <paramref name="seat"/>, crouched, turned to face the way the seat faces.</summary>
+    private void SitDown(Player player, FrameSpace space, Marker seat)
+    {
+        player.Mode = CharacterMode.Seated;
+        player.Seat = seat;
+        player.Ladder = null;
+        if (!player.Crouching)
+        {
+            player.Crouching = true;
+            space.Physics.SetCapsule(player.Body, Settings.Radius, Settings.SegmentLengthFor(true));
+        }
+
+        HoldOnSeat(player, space.Physics, seat);
+        var facing = Level(seat.Forward, seat.Up) ?? Orthogonal(seat.Up);
+        player.Input = player.Input with { View = facing, ViewUp = seat.Up };
+        player.InputFrame = null;
+        player.LastTeleport = new TeleportView((player.LastTeleport?.Seq ?? 0) + 1, facing);
+        player.Interaction = "Stand up";
+    }
+
+    /// <summary>
+    /// Gets the player up: still crouched, in front of the seat, feet on the floor below it if there is one (they
+    /// stand up straight on the next step if there is headroom and they are not holding crouch).
+    /// </summary>
+    private void StandUp(Player player, FrameSpace space)
+    {
+        var seat = player.Seat!.Value;
+        var physics = space.Physics;
+        var spot = seat.Position + seat.Forward * Seating.StepOut;
+        const double above = 0.1; // start the floor probe a little above the cushion's height
+        double? floor = physics.RayCast(spot + seat.Up * above, -seat.Up, 1.5, player.Body) is { } hit ? hit.Distance - above : null;
+        physics.SetPosition(player.Body, Seating.StandUpCentre(seat.Position, seat.Up, seat.Forward, floor, Settings));
+        physics.SetVelocity(player.Body, Vector3d.Zero);
+        physics.SetGravityMode(player.Body, GravityMode.Full);
+        player.Mode = CharacterMode.Walking;
+        player.Seat = null;
+        player.Grounded = false;
+        player.Interaction = null;
+    }
+
+    /// <summary>The free seat the player looks at most squarely, within reach, or null.</summary>
+    private Marker? SeatInView(Player player, FrameSpace space, Vector3d eye, Vector3d view)
+    {
+        Marker? best = null;
+        var bestAim = double.MinValue;
+        foreach (var seat in space.Layout.Seats)
+        {
+            var taken = _entities.Values.Any(e => e is Player other && !ReferenceEquals(other, player) && ReferenceEquals(other.Frame, space.Frame) && other.Seat == seat);
+            if (!taken && CharacterMotor.Aim(eye, view, Seating.AimPoint(seat.Position, seat.Up), Settings.SeatReach) is { } aim && aim > bestAim)
+            {
+                best = seat;
+                bestAim = aim;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Turns the input's view vectors from the frame the client sent them in into the player's frame.</summary>
@@ -504,7 +727,12 @@ public sealed class GameWorld : IDisposable
     /// <summary>The surface point straight "down" (along static apparent gravity) from <paramref name="at"/>, with its normal.</summary>
     private static Plumb? PlumbFrom(FrameSpace space, Vector3d at, params BepuPhysics.BodyHandle[] ignore)
     {
-        var down = space.Field!.Evaluate(at, Vector3d.Zero).Static;
+        if (space.Field is not { } field)
+        {
+            return null; // not stepped yet
+        }
+
+        var down = field.Evaluate(at, Vector3d.Zero).Static;
         if (down.Length <= 1e-6 || space.Physics.RayCast(at, down, 200, ignore) is not { } hit)
         {
             return null;

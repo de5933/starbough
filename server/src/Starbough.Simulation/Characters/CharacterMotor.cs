@@ -48,6 +48,9 @@ public enum CharacterMode
 
     /// <summary>Gravity too weak to walk: drift, steer with the RCS thrusters, roll freely.</summary>
     Floating,
+
+    /// <summary>Sitting in a seat: held on it, at rest in its frame, free to look around; interact or jump stands up.</summary>
+    Seated,
 }
 
 public sealed record CharacterSettings
@@ -75,6 +78,9 @@ public sealed record CharacterSettings
     /// <summary>How far away (from the eye) a crate can be picked up, and how far ahead it is held.</summary>
     public double PickUpReach { get; init; } = 3.0;
     public double HoldDistance { get; init; } = 1.0;
+
+    /// <summary>How far from the eye a seat can be sat in (to the middle of the seat, above the cushion).</summary>
+    public double SeatReach { get; init; } = 2.2;
 
     /// <summary>Impulse of a throw (N·s): a 20 kg cargo crate leaves at 3 m/s.</summary>
     public double ThrowImpulse { get; init; } = 60;

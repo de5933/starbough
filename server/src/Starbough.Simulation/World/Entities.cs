@@ -35,6 +35,9 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
 
     public bool Crouching { get; internal set; }
 
+    /// <summary>The seat this player sits in (<see cref="CharacterMode.Seated"/>), if any, in its frame's coordinates.</summary>
+    public Marker? Seat { get; internal set; }
+
     /// <summary>The crate this player is holding, if any.</summary>
     public Crate? Carrying { get; internal set; }
 
@@ -43,6 +46,12 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
 
     /// <summary>What the player feels, evaluated after the last step.</summary>
     public ApparentGravity Felt { get; internal set; }
+
+    /// <summary>
+    /// How many times the server has set this player's view (fast travel, sitting down), and the facing it set last
+    /// (frame axes). The client snaps its view to it when the count changes.
+    /// </summary>
+    public TeleportView? LastTeleport { get; internal set; }
 
     internal CharacterInput Input { get; set; } = CharacterInput.None;
 
@@ -75,7 +84,16 @@ public sealed record EntityState(
     CrateView? Crate);
 
 /// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.</summary>
-public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset);
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset, TeleportView? Teleport = null);
+
+/// <summary>The player's <see cref="Seq"/>th teleport, which left it looking along <see cref="Facing"/> (its frame's axes).</summary>
+public sealed record TeleportView(int Seq, Vector3d Facing);
+
+/// <summary>
+/// A fast travel point, resolved against its frame's model: stand on <see cref="Marker"/>, or put the body centre
+/// at <see cref="Position"/>; look along <see cref="Facing"/> if given (frame axes).
+/// </summary>
+public sealed record TravelPoint(string Id, string Name, ReferenceFrame Frame, Marker? Marker, Vector3d? Position, Vector3d? Facing);
 
 /// <summary>A point on a surface and the surface's normal there, in the crate's frame.</summary>
 public readonly record struct Plumb(Vector3d Point, Vector3d Normal);

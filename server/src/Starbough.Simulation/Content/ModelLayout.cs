@@ -42,9 +42,21 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
     /// <summary>Markers whose names start with this (e.g. <c>Crate.003</c>) place a loose cargo crate.</summary>
     public const string CrateMarkerPrefix = "Crate";
 
+    /// <summary>
+    /// Markers whose names start with this (e.g. <c>Seat.Pilot</c>, <c>Seat.003</c>) are seats: the marker sits on the
+    /// cushion, local +Y up and −Z the way a seated player faces.
+    /// </summary>
+    public const string SeatMarkerPrefix = "Seat";
+
+    /// <summary>The pilot's seat (a ship's controls, later): a seat marker whose name starts with this.</summary>
+    public const string PilotSeatPrefix = "Seat.Pilot";
+
     public static readonly ModelLayout Empty = new([], [], [], []);
 
     public bool IsBounded => Bounds.Count > 0;
+
+    /// <summary>The seats (see <see cref="SeatMarkerPrefix"/>), in the model's order.</summary>
+    public IEnumerable<Marker> Seats => Markers.Where(m => m.Name.StartsWith(SeatMarkerPrefix, StringComparison.Ordinal));
 
     /// <summary>Whether <paramref name="point"/> (model coordinates) is inside the volume this model owns. Unbounded models contain everything.</summary>
     public bool Owns(Vector3d point) => !IsBounded || Bounds.Any(b => b.Contains(point));

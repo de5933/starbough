@@ -25,9 +25,11 @@ public static class FrameMembership
     /// <item>a bounded frame nested inside the current one that contains it (boarding a ship in a hangar);</item>
     /// <item>otherwise the current frame, while its bounds still contain it (overlapping bounds give hysteresis at a dock);</item>
     /// <item>otherwise the deepest bounded frame that contains it;</item>
-    /// <item>otherwise the nearest unbounded ancestor frame (open space), or any unbounded frame;</item>
+    /// <item>otherwise the nearest unbounded ancestor frame (open space), or else the unbounded frame whose origin is nearest;</item>
     /// <item>otherwise the current frame.</item>
     /// </list>
+    /// So an entity in open space (an unbounded frame) stays there until a bounded frame claims it, however many
+    /// other open frames there are.
     /// </summary>
     public static ReferenceFrame Choose(FrameRegion current, Vector3d rootPosition, IReadOnlyList<FrameRegion> regions)
     {
@@ -57,7 +59,8 @@ public static class FrameMembership
             }
         }
 
-        return Deepest(open)?.Frame ?? current.Frame;
+        // Never hand a body to some far-off open frame (a viewpoint an AU away): coordinates there would be huge.
+        return open.MinBy(r => (r.Kinematics.Position - rootPosition).Length)?.Frame ?? current.Frame;
     }
 
     /// <summary>Whether <paramref name="frame"/> is a strict descendant of <paramref name="ancestor"/>.</summary>
