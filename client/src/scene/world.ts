@@ -31,6 +31,7 @@ import { BodyView, GROUND_LAYER, NON_BODY_LAYERS } from "./bodies";
 import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
 import { mergeModel } from "./mergeModel";
+import { SurfaceTextures } from "./surfaceTextures";
 import {
   assignLightSlots,
   LAMP_RANGE,
@@ -105,6 +106,8 @@ export class WorldView {
   private flashlightOn = false;
   /** Planets, moons and other stars, on the sky. */
   private readonly bodies: BodyView;
+  /** Procedural detail for the models' flat-coloured materials, shared across models and worlds. */
+  private readonly surfaces: SurfaceTextures;
   /** Bumped by reset(), so a model still loading for the previous world is thrown away when it arrives. */
   private generation = 0;
 
@@ -163,6 +166,7 @@ export class WorldView {
     this.stars.infiniteDistance = true; // always behind everything, however far the ship flies
     this.effects = new Effects(scene, this.camera, this.stars); // the sun sits on the sky with the stars
     this.bodies = new BodyView(scene, this.stars);
+    this.surfaces = new SurfaceTextures(scene);
     this.crateMaterial = material(scene, "crate", new Color3(0.85, 0.5, 0.15));
     this.avatarFactory = new AvatarFactory(scene, allowLights);
   }
@@ -209,6 +213,7 @@ export class WorldView {
     for (const mesh of mergeModel(this.scene, `model-${frameId}`, parent, meshes)) {
       mesh.renderingGroupId = WORLD_GROUP;
       allowLights(mesh.material);
+      this.surfaces.apply(mesh.material);
       if (mesh.material instanceof PBRMaterial && mesh.material.name.endsWith("Glow")) {
         // Lamp heads and beacons: lit from within, bright enough to bloom.
         mesh.material.emissiveColor = mesh.material.albedoColor.scale(2);
@@ -371,6 +376,7 @@ export class WorldView {
     this.lamps = [];
     this.frameLights.clear();
     this.shadowedFrame = null;
+    this.surfaces.releaseAll(); // the shared detail textures outlive the models' materials
     for (const node of this.frames.values()) node.dispose(false, true); // with the models' own materials and textures
     this.frames.clear();
     this.loading.clear();

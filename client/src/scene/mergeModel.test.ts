@@ -6,7 +6,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { describe, expect, it } from "vitest";
-import { mergeModel, TRIANGLES_PER_CHUNK } from "./mergeModel";
+import { boxUv, mergeModel, TRIANGLES_PER_CHUNK } from "./mergeModel";
 
 function setup() {
   const scene = new Scene(new NullEngine());
@@ -126,5 +126,31 @@ describe("mergeModel", () => {
     const [mesh] = mergeModel(scene, "m", frame, boxes);
     expect(mesh.getTotalIndices() / 3).toBe(count * 12);
     expect(mesh.subMeshes.length).toBe(3);
+  });
+});
+
+describe("box UVs", () => {
+  it("measures a face along the piece's two in-plane axes, in metres", () => {
+    const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
+    expect(boxUv({ x: 2, y: 3, z: 5 }, axes, [0, 1, 0])).toEqual([5, 2]); // top face: z, x
+    expect(boxUv({ x: 2, y: 3, z: 5 }, axes, [-1, 0, 0])).toEqual([3, 5]); // side face: y, z
+  });
+
+  it("gives a merged, stretched box texture coordinates that span its size in metres", () => {
+    const { scene, frame } = setup();
+    const box = CreateBox("Plate", { size: 1 }, scene);
+    box.material = new StandardMaterial("Deck", scene);
+    box.parent = frame;
+    box.scaling.set(4, 0.1, 2);
+    const [mesh] = mergeModel(scene, "m", frame, [box]);
+    const uv = mesh.getVerticesData(VertexBuffer.UVKind)!;
+    const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+    const top: number[][] = [];
+    for (let i = 0; i < normals.length / 3; i++) if (normals[3 * i + 1] > 0.9) top.push([uv[2 * i], uv[2 * i + 1]]);
+    const span = (k: number) => Math.max(...top.map((t) => t[k])) - Math.min(...top.map((t) => t[k]));
+    expect(top).toHaveLength(4);
+    const spans = [span(0), span(1)].sort((a, b) => a - b);
+    expect(spans[0]).toBeCloseTo(2, 5);
+    expect(spans[1]).toBeCloseTo(4, 5);
   });
 });
