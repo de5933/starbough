@@ -37,7 +37,16 @@ export function inView(camera: Quat, v: Vec3): Vec3 {
 }
 
 /** An acceleration in gees for a label: "1.2g", or two decimals below 1 g ("0.12g"). */
+/** Below this (m/s²) the gizmo calls it weightless: no arrow, "0.00g" at its centre. */
+export const WEIGHTLESS = 1e-5;
+/** Below this (m/s², 0.005 g) a reading in g would round to 0.00g, so it is given in mm/s² (an asteroid's pull). */
+export const MILLI_SCALE = 0.005 * G;
+
 export function formatGees(acceleration: number): string {
+  if (acceleration >= WEIGHTLESS && acceleration < MILLI_SCALE) {
+    const mm = acceleration * 1000;
+    return `${mm >= 10 ? mm.toFixed(0) : mm.toPrecision(2)} mm/s²`;
+  }
   const gees = acceleration / G;
   return `${gees.toFixed(gees >= 0.995 ? 1 : 2)}g`;
 }
@@ -131,7 +140,7 @@ export class AxisGizmo {
     if (acceleration) {
       const magnitude = length(acceleration);
       const text = formatGees(magnitude);
-      if (magnitude / G < 0.005) {
+      if (magnitude < WEIGHTLESS) {
         pill(g, text, half, half); // weightless: a label at the centre
       } else {
         const [x, y] = at(scale(inView(camera, acceleration), 1 / magnitude));

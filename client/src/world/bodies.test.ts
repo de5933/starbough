@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo } from "../net/protocol";
 import { blackbodyColour, SOLAR_TEMPERATURE } from "./blackbody";
-import { BODY_DISTANCE, bodyColour, bodyImpostors, GAS_GIANT_RADIUS, impostorRadius } from "./bodies";
+import { BODY_DISTANCE, bodyColour, bodyImpostors, GAS_GIANT_RADIUS, impostorRadius, MODEL_RANGE } from "./bodies";
 import { ORIGIN, type Pose } from "./frames";
 import { AU } from "./sunlight";
 
@@ -55,6 +55,14 @@ describe("bodyImpostors", () => {
     expect(list).toHaveLength(1);
     expect(list[0].direction[1]).toBeCloseTo(1, 9);
     expect(list[0].distance).toBeCloseTo(1e8, 3);
+  });
+
+  it("leaves a body with a model of its own to the model when it is near, and draws it as an impostor when far", () => {
+    const rock: FrameInfo = { ...frame("rock", 1500), model: "models/rock.glb" };
+    const near = bodyImpostors([rock], new Map([["rock", at([0, 0, 0])]]), at([0, 0, MODEL_RANGE - 1]), [0, 0, 0]);
+    expect(near).toEqual([]);
+    const far = bodyImpostors([rock], new Map([["rock", at([0, 0, 0])]]), at([0, 0, MODEL_RANGE + 1]), [0, 0, 0]);
+    expect(far.map((b) => b.id)).toEqual(["rock"]);
   });
 
   it("skips the excluded stars, bodies the camera is inside, and bodies wholly behind a star", () => {

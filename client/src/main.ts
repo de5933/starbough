@@ -192,6 +192,7 @@ engine.runRenderLoop(() => {
     const camera = thirdPerson ? add(add(eye, scale(view, -zoom)), scale(cameraUp, 0.15 * zoom)) : eye;
     const rotation = cameraRotation(view, cameraUp);
     world.setCamera(camera, rotation);
+    world.setFillUp(up);
     axes.draw(here.orientation, rotation, self.frame, self.gravity?.total ?? null);
     velocityMarkers.draw(self.velocity, rotation, world.camera.fov);
     const relative = new Map<string, Pose>();

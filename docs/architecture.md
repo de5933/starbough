@@ -89,10 +89,10 @@ Avatars (protocol v11): players' entities carry `facing` (the body's heading: th
 - **M1** One ring, one player: spin gravity, Coriolis tests. Done.
 - **M2** A ship: thrust gravity, sliding crates, reparenting. Done.
 - **M3** System scale: orbiting frames, floating origin.
-- **M4** Surfaces: base globe and one settlement.
+- **M4** Surfaces: base globe and one settlement. Started: Ereshkigal's outpost. The planet is a point mass (felt within 100 km of the surface until orbits come) and still a sphere from afar; the site frame sits on its night side, its model an 11.6 km patch of terrain (a triangle-mesh collider, curved with the planet, past the horizon from the ground) and the buried settlement's surface works and entrance. Invisible walls close the patch. Not yet: walking anywhere else on the globe (terrain streamed round each player), surface detail seen from orbit.
 - **M5** Multiple local players.
 - **M6** Orbital flight: patched conics, SOI, burns, warp, planner.
-- **M7** Asteroids: mascon gravity.
+- **M7** Asteroids: mascon gravity. Started: Safford Enlil's rubble-pile host (`enlil-host.glb`) is a triangle-mesh collider (`-colmesh`) with 606 mascons sampled from the same shape, and the station anchored on it. Against a 12,000-mascon reference its surface gravity is within 3° on average (21° and ×1.6 at worst, near a mascon).
 
 ## Open questions
 
@@ -100,4 +100,4 @@ Avatars (protocol v11): players' entities carry `facing` (the body's heading: th
 - Collision naming convention (in use: see `content/README.md`; confirm before real Blender content).
 - System file format (JSON vs YAML) and schema.
 - Orbit units and time scale; time-warp policy for multiplayer.
-- Mascon authoring: hand-placed in Blender vs generated from mesh.
+- Mascon authoring: hand-placed in Blender vs generated from mesh. (The content tool now generates them from its own procedural shape; a Blender rock would need a mesh-to-mascons step.)

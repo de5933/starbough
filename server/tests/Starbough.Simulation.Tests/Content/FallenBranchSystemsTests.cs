@@ -60,7 +60,16 @@ public class FallenBranchSystemsTests
                 var at = FrameKinematics.Of(system.Frames[point.Frame], 0).ToRoot(new KinematicState(Vec(point.Position!), Vector3d.Zero)).Position;
                 foreach (var (id, entry) in system.Entries.Where(e => e.Value.Body is not null))
                 {
-                    Assert.True((at - RootPosition(system, id)).Length > entry.Body!.Radius + 1000, $"{point.Id} is inside or on {id}");
+                    if (entry.Model is { } model)
+                    {
+                        // A body drawn as a model (an asteroid): clear of the space its model claims.
+                        var local = FrameKinematics.Of(system.Frames[id], 0).FromRoot(new KinematicState(at, Vector3d.Zero)).Position;
+                        Assert.False(ModelLayout.Load(Path.Combine(ContentPaths.Root(), model)).Owns(local), $"{point.Id} is on {id}");
+                    }
+                    else
+                    {
+                        Assert.True((at - RootPosition(system, id)).Length > entry.Body!.Radius + 1000, $"{point.Id} is inside or on {id}");
+                    }
                 }
             }
         }
@@ -192,13 +201,21 @@ public class FallenBranchSystemsTests
         Relative(2 * Math.PI * 2.000 / 60, omega.Length, 1e-4); // 2.000 rpm
         Relative(0.5 * StandardG, omega.Length * omega.Length * 111.8, 0.005);
 
-        // The habitat hangs off an open-space station frame a few km above its host body.
+        // The habitat hangs off an open-space station frame: a few km above its host body, or, on a host with a model
+        // of its own (Enlil's rubble pile), on the host's pier (AsteroidModelTests) and outside the host's body sphere.
         var station = system.Frames[system.Spawn.Frame].Parent!;
         Assert.True(system.Entries[station.Id].Walkable);
         Assert.Null(system.Entries[station.Id].Model);
         var host = station.Parent!.Id;
         var clearance = Distance(system, station.Id, host) - Radius(system, host);
-        Assert.InRange(clearance, 2 * Km, 10 * Km);
+        if (system.Entries[host].Model is null)
+        {
+            Assert.InRange(clearance, 2 * Km, 10 * Km);
+        }
+        else
+        {
+            Assert.True(clearance > 0);
+        }
     }
 
     [Theory]

@@ -10,6 +10,11 @@ import { visibleFractionPast } from "./sunlight";
 
 /** Distance from the camera at which body impostors are drawn (m): inside the sun disc (1400) and the stars (1500). */
 export const BODY_DISTANCE = 1200;
+/**
+ * A body whose frame has a model (an asteroid with a station on it) is drawn as that model when nearer than this (m),
+ * not as an impostor: inside the camera's far plane (10 km), less the model's own size.
+ */
+export const MODEL_RANGE = 6000;
 
 export interface BodyImpostor {
   /** The body's frame. */
@@ -38,7 +43,8 @@ export function impostorRadius(radius: number, distance: number, renderDistance 
 /**
  * Impostors for every frame with a body, seen from `camera` (a point in the player's frame, whose root pose is
  * `here`), sorted far to near: draw them in this order so nearer bodies cover farther ones. Skipped: `exclude`
- * (the stars the sun discs already draw), bodies the camera is inside, and bodies wholly hidden behind a star
+ * (the stars the sun discs already draw), bodies the camera is inside, bodies with a model within MODEL_RANGE (the
+ * model is drawn instead), and bodies wholly hidden behind a star
  * (impostors are drawn over the sun disc, so one behind it would wrongly show).
  */
 export function bodyImpostors(
@@ -54,7 +60,7 @@ export function bodyImpostors(
   const toPlayer = conjugate(here.orientation);
   const spheres = frames.flatMap((f) => {
     const pose = poses.get(f.id);
-    return f.body && pose ? [{ id: f.id, body: f.body, centre: pose.position }] : [];
+    return f.body && pose ? [{ id: f.id, body: f.body, centre: pose.position, model: f.model !== null }] : [];
   });
   const stars = spheres.filter((s) => (s.body.luminosity ?? 0) > 0);
 
@@ -65,6 +71,7 @@ export function bodyImpostors(
     const offset = sub(s.centre, eye);
     const distance = length(offset);
     if (!(distance > s.body.radius)) continue; // inside it (or at its centre): no outline to draw
+    if (s.model && distance < MODEL_RANGE) continue; // near enough to see the real thing
     const hidden = stars.some(
       (star) => star.id !== s.id && visibleFractionPast(eye, s.centre, s.body.radius, star.centre, star.body.radius) === 0,
     );

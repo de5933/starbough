@@ -8,9 +8,18 @@ public sealed record BoxNode(string Name, string Material, Vector3 Position, Qua
 /// <summary>An empty node (spawn points and other markers).</summary>
 public sealed record MarkerNode(string Name, Vector3 Position, Quaternion Rotation);
 
+/// <summary>
+/// A triangle mesh in model coordinates (an irregular surface such as rock): <see cref="Indices"/> in threes, wound
+/// counter-clockwise seen from outside. Written with smooth normals.
+/// </summary>
+public sealed record SurfaceNode(string Name, string Material, IReadOnlyList<Vector3> Vertices, IReadOnlyList<int> Indices);
+
 /// <summary>A placeholder model built from boxes and markers, written to .glb by <see cref="GlbWriter"/>.</summary>
 public sealed record BoxModel(IReadOnlyList<BoxNode> Boxes, IReadOnlyList<MarkerNode> Markers)
 {
+    /// <summary>Triangle meshes, besides the boxes.</summary>
+    public IReadOnlyList<SurfaceNode> Surfaces { get; init; } = [];
+
     /// <summary>Rotation whose local X, Y, Z axes map to the given orthonormal right-handed vectors.</summary>
     public static Quaternion Basis(Vector3 x, Vector3 y, Vector3 z) =>
         Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(

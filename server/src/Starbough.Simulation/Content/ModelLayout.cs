@@ -26,18 +26,34 @@ public readonly record struct Marker(string Name, Vector3d Position, Quaterniond
 }
 
 /// <summary>
+/// A static triangle-mesh collider in a model's (= its frame's) coordinates: <see cref="Indices"/> in threes, each
+/// triangle wound counter-clockwise seen from the side it collides on (outside, for a closed rock).
+/// </summary>
+public sealed record ColliderMesh(string Name, IReadOnlyList<Vector3d> Vertices, IReadOnlyList<int> Indices)
+{
+    public int TriangleCount => Indices.Count / 3;
+
+    public (Vector3d A, Vector3d B, Vector3d C) Triangle(int i) => (Vertices[Indices[3 * i]], Vertices[Indices[3 * i + 1]], Vertices[Indices[3 * i + 2]]);
+}
+
+/// <summary>
 /// What the simulation needs from a .glb, read by node-name convention (see content/README.md):
-/// <c>-col</c> and <c>-colonly</c> nodes become static colliders, <c>-ladder</c> nodes climbable volumes
-/// (climb along local +Y), <c>-bounds</c> nodes the volume the frame owns (an entity inside it belongs to
-/// the frame), and empty nodes become markers. Meshes are read as oriented boxes from their local bounds
-/// and the node's world transform. A model with no bounds is unbounded: it owns all space nothing else claims.
+/// <c>-col</c> and <c>-colonly</c> nodes become static colliders, <c>-colmesh</c> nodes static triangle-mesh
+/// colliders (irregular surfaces such as rock), <c>-ladder</c> nodes climbable volumes (climb along local +Y),
+/// <c>-bounds</c> nodes the volume the frame owns (an entity inside it belongs to the frame), and empty nodes
+/// become markers. Apart from <c>-colmesh</c>, meshes are read as oriented boxes from their local bounds and the
+/// node's world transform. A model with no bounds is unbounded: it owns all space nothing else claims.
 /// </summary>
 public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnlyList<OrientedBox> Ladders, IReadOnlyList<Marker> Markers, IReadOnlyList<OrientedBox> Bounds)
 {
+    /// <summary>Triangle-mesh colliders (<c>-colmesh</c> nodes).</summary>
+    public IReadOnlyList<ColliderMesh> MeshColliders { get; init; } = [];
+
     public const string ColliderSuffix = "-col";
     public const string CollisionOnlySuffix = "-colonly";
     public const string LadderSuffix = "-ladder";
     public const string BoundsSuffix = "-bounds";
+    public const string MeshColliderSuffix = "-colmesh";
 
     /// <summary>Markers whose names start with this (e.g. <c>Crate.003</c>) place a loose cargo crate.</summary>
     public const string CrateMarkerPrefix = "Crate";
@@ -72,6 +88,7 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
         var ladders = new List<OrientedBox>();
         var bounds = new List<OrientedBox>();
         var markers = new List<Marker>();
+        var meshes = new List<ColliderMesh>();
 
         foreach (var node in model.DefaultScene.VisualChildren.SelectMany(Flatten))
         {
@@ -86,6 +103,12 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
             if (node.Mesh is null)
             {
                 markers.Add(new Marker(name, new Vector3d(translation.X, translation.Y, translation.Z), orientation));
+                continue;
+            }
+
+            if (name.EndsWith(MeshColliderSuffix, StringComparison.Ordinal))
+            {
+                meshes.Add(ReadMesh(name, node.Mesh, world));
                 continue;
             }
 
@@ -105,7 +128,32 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
             (isLadder ? ladders : isBounds ? bounds : colliders).Add(box);
         }
 
-        return new ModelLayout(colliders, ladders, markers, bounds);
+        return new ModelLayout(colliders, ladders, markers, bounds) { MeshColliders = meshes };
+    }
+
+    /// <summary>Every triangle of every primitive of <paramref name="mesh"/>, transformed by <paramref name="world"/>.</summary>
+    private static ColliderMesh ReadMesh(string name, Mesh mesh, Matrix4x4 world)
+    {
+        var vertices = new List<Vector3d>();
+        var indices = new List<int>();
+        foreach (var primitive in mesh.Primitives)
+        {
+            var offset = vertices.Count;
+            foreach (var p in primitive.GetVertexAccessor("POSITION").AsVector3Array())
+            {
+                var w = Vector3.Transform(p, world);
+                vertices.Add(new Vector3d(w.X, w.Y, w.Z));
+            }
+
+            foreach (var (a, b, c) in primitive.GetTriangleIndices())
+            {
+                indices.Add(offset + a);
+                indices.Add(offset + b);
+                indices.Add(offset + c);
+            }
+        }
+
+        return new ColliderMesh(name, vertices, indices);
     }
 
     private static IEnumerable<Node> Flatten(Node node) => node.VisualChildren.SelectMany(Flatten).Prepend(node);

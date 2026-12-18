@@ -121,3 +121,22 @@ export function pointShadowRange(origin: readonly number[], min: readonly number
   }
   return Math.sqrt(squared) + margin;
 }
+
+/** Reach of a model's `Lamp*` marker lights (m). */
+export const LAMP_RANGE = 60;
+
+/**
+ * Which point lights (frame lights and lamps) to switch on: those within their range of the camera, nearest first, at
+ * most `budget` of them. Materials take only so many lights at once; past that Babylon would drop some at random.
+ * `candidates` give each light's distance from the camera and range; the result is true for each one to switch on.
+ */
+export function chooseLights(candidates: readonly { distance: number; range: number }[], budget: number): boolean[] {
+  const order = candidates
+    .map((c, i) => ({ ...c, i }))
+    .filter((c) => c.distance < c.range)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, Math.max(0, budget));
+  const on = candidates.map(() => false);
+  for (const c of order) on[c.i] = true;
+  return on;
+}

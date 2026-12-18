@@ -62,4 +62,10 @@ describe("formatGees", () => {
     expect(formatGees(1.18)).toBe("0.12g");
     expect(formatGees(0)).toBe("0.00g");
   });
+
+  it("gives a pull too weak to show in g, like an asteroid's, in mm/s²", () => {
+    expect(formatGees(7.1e-4)).toBe("0.71 mm/s²");
+    expect(formatGees(0.0123)).toBe("12 mm/s²");
+    expect(formatGees(1e-6)).toBe("0.00g"); // below WEIGHTLESS: weightless
+  });
 });

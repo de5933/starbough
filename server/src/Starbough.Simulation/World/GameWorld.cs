@@ -38,7 +38,7 @@ public sealed class GameWorld : IDisposable
             }
 
             var layout = entry.Model is null ? ModelLayout.Empty : loadModel(entry.Model);
-            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders));
+            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders, layout.MeshColliders));
         }
 
         var spawn = system.Spawn ?? throw new InvalidDataException("System has no spawn");

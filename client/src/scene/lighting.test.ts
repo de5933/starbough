@@ -13,8 +13,7 @@ import {
   SUN_LIGHT_MAX,
   SUN_SHADOW_MAX_Z,
   sunLightIntensities,
-  sunLightIntensity,
-} from "./lighting";
+  sunLightIntensity, chooseLights } from "./lighting";
 
 describe("sunLightIntensity", () => {
   it("is the 1 AU light at full sunlight", () => {
@@ -146,5 +145,20 @@ describe("flareStrength", () => {
 
   it("still flares for a companion hundreds of AU away", () => {
     expect(flareStrength(2e-8)).toBeGreaterThan(FLARE_MIN); // Danu B from Danu A's planets
+  });
+});
+
+describe("chooseLights", () => {
+  it("switches on the nearest lights in range, up to the budget", () => {
+    const lights = [
+      { distance: 50, range: 60 },
+      { distance: 10, range: 60 },
+      { distance: 70, range: 60 }, // out of range
+      { distance: 30, range: 1000 },
+      { distance: 40, range: 60 },
+    ];
+    expect(chooseLights(lights, 3)).toEqual([false, true, false, true, true]);
+    expect(chooseLights(lights, 10)).toEqual([true, true, false, true, true]);
+    expect(chooseLights(lights, 0)).toEqual([false, false, false, false, false]);
   });
 });

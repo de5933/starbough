@@ -34,7 +34,7 @@ public sealed class FramePhysicsSpace : IDisposable
     private readonly PhysicsState _state = new();
     private readonly Dictionary<(float, float), TypedIndex> _capsules = [];
 
-    public FramePhysicsSpace(IEnumerable<OrientedBox> staticColliders, int substeps = 4)
+    public FramePhysicsSpace(IEnumerable<OrientedBox> staticColliders, IEnumerable<ColliderMesh>? meshColliders = null, int substeps = 4)
     {
         Simulation = BepuPhysics.Simulation.Create(
             _pool,
@@ -46,6 +46,26 @@ public sealed class FramePhysicsSpace : IDisposable
         {
             var shape = Simulation.Shapes.Add(new Box((float)(2 * box.HalfExtents.X), (float)(2 * box.HalfExtents.Y), (float)(2 * box.HalfExtents.Z)));
             Simulation.Statics.Add(new StaticDescription(ToFloat(box.Centre), ToFloat(box.Orientation), shape));
+        }
+
+        foreach (var mesh in meshColliders ?? [])
+        {
+            if (mesh.TriangleCount == 0)
+            {
+                continue;
+            }
+
+            // Bepu's mesh triangles collide on one side only: the side from which they wind clockwise. Content winds
+            // counter-clockwise seen from outside (the glTF convention), so swap two corners.
+            _pool.Take<Triangle>(mesh.TriangleCount, out var triangles);
+            for (var i = 0; i < mesh.TriangleCount; i++)
+            {
+                var (a, b, c) = mesh.Triangle(i);
+                triangles[i] = new Triangle(ToFloat(a), ToFloat(c), ToFloat(b));
+            }
+
+            var shape = Simulation.Shapes.Add(new Mesh(triangles, Vector3.One, _pool));
+            Simulation.Statics.Add(new StaticDescription(Vector3.Zero, Quaternion.Identity, shape));
         }
     }
 

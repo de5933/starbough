@@ -8,6 +8,7 @@ import { CascadedShadowGenerator } from "@babylonjs/core/Lights/Shadows/cascaded
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -28,6 +29,8 @@ import { BodyView, NON_BODY_LAYERS } from "./bodies";
 import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
 import {
+  chooseLights,
+  LAMP_RANGE,
   MAX_SHADOWED_SUNS,
   MAX_SUN_LIGHTS,
   pointShadowRange,
@@ -80,6 +83,9 @@ export class WorldView {
   private sunCasters: AbstractMesh[] = [];
   /** Each loaded frame's interior light at its origin, and the cube shadow generators made for some of them. */
   private readonly frameLights = new Map<string, PointLight>();
+  /** Every point light: frame lights and models' lamps. Only the nearest few in range are on (updateLights). */
+  private pointLights: PointLight[] = [];
+  private readonly fill: HemisphericLight;
   private readonly frameShadows = new Map<string, ShadowGenerator>();
   /** Avatar and crate meshes: they cast in every shadow map, the frame lights' included. */
   private entityCasters: AbstractMesh[] = [];
@@ -104,6 +110,7 @@ export class WorldView {
 
     // A low ambient fill, so what the sun and the frame lights leave in shadow is dark but readable.
     const fill = new HemisphericLight("fill", new Vector3(0, 0, 1), scene);
+    this.fill = fill;
     fill.intensity = 0.1;
     fill.groundColor = new Color3(0.25, 0.25, 0.3);
     fill.specular = Color3.Black(); // a fill has no highlight
@@ -136,27 +143,25 @@ export class WorldView {
     return node;
   }
 
-  /** Loads a frame's model under its node, with a light at the frame's origin (the ring's axis, the ship's core). */
+  /**
+   * Loads a frame's model under its node, lit by a lamp at each of its `Lamp*` markers (a settlement's floodlights)
+   * or, with none, by one light at the frame's origin (the ring's axis, the ship's core).
+   */
   async loadModel(frameId: string, url: string): Promise<void> {
     if (this.loading.has(frameId)) return;
     this.loading.add(frameId);
     const generation = this.generation;
     const parent = this.frameNode(frameId);
-    const light = new PointLight(`light-${frameId}`, Vector3.Zero(), this.scene);
-    light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
-    light.intensity = 1.0;
-    light.falloffType = PointLight.FALLOFF_STANDARD;
-    light.range = 1000;
-    light.parent = parent;
-    light.shadowEnabled = false; // only the nearest frame lights get (cube-mapped) shadows: see updateFrameShadows
-    this.frameLights.set(frameId, light);
 
-    const { meshes } = await ImportMeshAsync(url, this.scene);
+    const { meshes, transformNodes } = await ImportMeshAsync(url, this.scene);
     if (generation !== this.generation) {
-      // The world changed while this loaded (reset() already disposed the node and its light).
+      // The world changed while this loaded (reset() already disposed the node).
       for (const mesh of meshes) if (!mesh.parent) mesh.dispose(false, true);
       return;
     }
+    const lampNodes = [...transformNodes, ...meshes].filter((n) => n.name.startsWith("Lamp") && !(n instanceof Mesh && n.getTotalVertices() > 0));
+    const light = lampNodes.length > 0 ? null : this.addFrameLight(frameId, parent);
+    for (const node of lampNodes) this.addLamp(frameId, node);
     for (const mesh of meshes) {
       if (!mesh.parent) mesh.parent = parent; // the loader's __root__
       mesh.renderingGroupId = WORLD_GROUP;
@@ -166,6 +171,11 @@ export class WorldView {
       }
       allowLights(mesh.material);
       if (!mesh.getTotalVertices()) continue; // the loader's empty root and marker nodes
+      if (mesh.material instanceof PBRMaterial && mesh.material.name.endsWith("Glow")) {
+        // Lamp heads and beacons: lit from within, bright enough to bloom.
+        mesh.material.emissiveColor = mesh.material.albedoColor.scale(2);
+        continue;
+      }
       // Glass (alpha-blended) neither casts nor takes shadows, nor hides the sun's lens flare: sunlight
       // falls through the windows and canopies, and you can see the sun through them.
       if (mesh.material?.needAlphaBlendingForMesh(mesh)) continue;
@@ -174,12 +184,62 @@ export class WorldView {
       this.addSunCaster(mesh);
     }
 
+    if (!light) return;
     // The cube shadow map reaches the model's farthest corner and no further, for depth precision.
     light.computeWorldMatrix(true);
     const { min, max } = parent.getHierarchyBoundingVectors(true, (m) => m.isVisible);
     const at = light.getAbsolutePosition();
     light.shadowMinZ = 0.1;
     light.shadowMaxZ = pointShadowRange([at.x, at.y, at.z], [min.x, min.y, min.z], [max.x, max.y, max.z]);
+  }
+
+  /** A frame's light at its origin, which may get a cube shadow map (updateFrameShadows). */
+  private addFrameLight(frameId: string, parent: TransformNode): PointLight {
+    const light = new PointLight(`light-${frameId}`, Vector3.Zero(), this.scene);
+    light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
+    light.intensity = 1.0;
+    light.falloffType = PointLight.FALLOFF_STANDARD;
+    light.range = 1000;
+    light.parent = parent;
+    light.shadowEnabled = false; // only the nearest frame lights get (cube-mapped) shadows: see updateFrameShadows
+    this.frameLights.set(frameId, light);
+    this.pointLights.push(light);
+    return light;
+  }
+
+  /** A warm lamp at a model's `Lamp*` marker: no shadows, LAMP_RANGE reach. */
+  private addLamp(frameId: string, node: TransformNode): void {
+    const light = new PointLight(`lamp-${frameId}-${node.name}`, Vector3.Zero(), this.scene);
+    light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
+    light.intensity = 1.4;
+    light.diffuse = new Color3(1, 0.93, 0.82);
+    light.specular = new Color3(0.3, 0.28, 0.25);
+    light.falloffType = PointLight.FALLOFF_STANDARD;
+    light.range = LAMP_RANGE;
+    light.parent = node;
+    light.shadowEnabled = false;
+    this.pointLights.push(light);
+  }
+
+  /**
+   * Switches on the point lights nearest the camera, within their reach, as many as materials have room for beside
+   * the fill and the suns that are on (chooseLights).
+   */
+  private updateLights(): void {
+    const suns = this.suns.filter((s) => s.light.isEnabled(false)).length;
+    const camera = this.camera.position;
+    const on = chooseLights(
+      this.pointLights.map((l) => ({ distance: Vector3.Distance(l.getAbsolutePosition(), camera), range: l.range })),
+      MAX_LIGHTS - 1 - suns,
+    );
+    this.pointLights.forEach((light, i) => {
+      if (light.isEnabled(false) !== on[i]) light.setEnabled(on[i]);
+    });
+  }
+
+  /** Points the ambient fill's sky along the player's up, so the ground is under it wherever "down" is. */
+  setFillUp(up: Vec3): void {
+    this.fill.direction.set(up[0], up[1], up[2]);
   }
 
   /**
@@ -275,7 +335,8 @@ export class WorldView {
     this.entityCasters = [];
     for (const shadows of this.frameShadows.values()) shadows.dispose();
     this.frameShadows.clear();
-    for (const light of this.frameLights.values()) light.dispose();
+    for (const light of this.pointLights) light.dispose();
+    this.pointLights = [];
     this.frameLights.clear();
     for (const node of this.frames.values()) node.dispose(false, true); // with the models' own materials and textures
     this.frames.clear();
@@ -312,6 +373,7 @@ export class WorldView {
   setCamera(position: Vec3, rotation: Quat): void {
     this.camera.position.copyFrom(v3(position));
     this.camera.rotationQuaternion!.copyFrom(q4(rotation));
+    this.updateLights();
   }
 
   /**
