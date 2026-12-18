@@ -58,6 +58,12 @@ export function radialSprite(size: number, profile: (r: number) => number): Uint
 }
 
 /**
+ * How much brighter than white a star's disc is drawn. The pipeline renders in high dynamic range, so the excess is
+ * what the bloom spreads into a glow round the disc; with effects off (P) the disc is plain white.
+ */
+export const STAR_GLOW = 128;
+
+/**
  * Smallest angular radius a star's disc is drawn at (rad): about two pixels across on a 1080-line screen. A distant
  * companion star, far smaller than that, still shows as a bright point (and carries its lens flare).
  */
@@ -91,9 +97,9 @@ export class Effects {
     const pipeline = new DefaultRenderingPipeline("effects", true, scene, [camera]);
     pipeline.samples = 4; // MSAA: the canvas's own antialiasing no longer applies once rendering goes through post-processes
     pipeline.bloomEnabled = true;
-    pipeline.bloomThreshold = 0.85; // only near-white: the sun, the brightest stars, glare
-    pipeline.bloomWeight = 0.35;
-    pipeline.bloomKernel = 48;
+    pipeline.bloomThreshold = 0.85; // only near-white: the suns (far brighter than white), the brightest stars, glare
+    pipeline.bloomWeight = 0.7;
+    pipeline.bloomKernel = 96; // wide: a sun's glow spreads well past its disc
     pipeline.bloomScale = 0.5;
     pipeline.chromaticAberrationEnabled = true;
     pipeline.chromaticAberration.aberrationAmount = 6;
@@ -134,7 +140,7 @@ export class Effects {
       star.disc.position.copyFrom(position);
       star.disc.scaling.setAll(Math.max(disc.radius, 1e-3));
       const colour = new Color3(...blackbodyColour(light.temperature));
-      star.material.emissiveColor = colour.scale(v);
+      star.material.emissiveColor = colour.scale(v * STAR_GLOW);
       const flare = flareStrength(light.intensity / v) * v; // light.intensity already includes the eclipse
       star.flares.lensFlares.forEach((f, j) => (f.color = star.baseColours[j].multiply(colour).scale(flare)));
     });
@@ -188,7 +194,7 @@ function createFlares(
   const system = new LensFlareSystem(name, emitter, scene);
   system.borderLimit = 200; // fade out as the star nears the edge of the view
   const flares: [number, number, Color3, RawTexture][] = [
-    [0.35, 0, new Color3(0.55, 0.55, 0.55), sprites.glow],
+    [0.45, 0, new Color3(0.8, 0.8, 0.8), sprites.glow],
     [0.05, 0.35, new Color3(0.12, 0.16, 0.22), sprites.ghost],
     [0.03, 0.55, new Color3(0.2, 0.13, 0.07), sprites.ghost],
     [0.09, -0.4, new Color3(0.08, 0.12, 0.08), sprites.ghost],

@@ -70,11 +70,11 @@ public class SystemDefinitionTests
     {
         var system = SystemDefinition.Parse("""
             { "name": "x", "frames": [ { "id": "s" },
-              { "id": "sun", "parent": "s", "body": { "radius": 7e8, "luminosity": 4e26, "temperature": 5000 } },
+              { "id": "sun", "parent": "s", "body": { "name": "Sol", "radius": 7e8, "luminosity": 4e26, "temperature": 5000 } },
               { "id": "moon", "parent": "s", "body": { "radius": 1.7e6 } },
               { "id": "ship", "parent": "s" } ] }
             """);
-        Assert.Equal(new BodyEntry(7e8, 4e26, 5000), system.Entries["sun"].Body);
+        Assert.Equal(new BodyEntry(7e8, 4e26, 5000, "Sol"), system.Entries["sun"].Body);
         Assert.Equal(new BodyEntry(1.7e6), system.Entries["moon"].Body);
         Assert.Null(system.Entries["ship"].Body);
     }

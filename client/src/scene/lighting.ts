@@ -1,9 +1,9 @@
 /** Pure choices behind the renderer's lights and shadows (WorldView applies them). */
 
 /** Light intensity of full sunlight at 1 AU: harsh enough that a lit hull blooms a little, as in space. */
-export const SUN_LIGHT_AT_1AU = 2;
+export const SUN_LIGHT_AT_1AU = 10;
 /** Brightest the sun light gets (close to the star), so near-star scenes do not white out. */
-export const SUN_LIGHT_MAX = 4;
+export const SUN_LIGHT_MAX = 10;
 /** Below this irradiance (fraction of 1 AU) the sun light and its shadows are switched off. */
 export const SUN_OFF_BELOW = 1e-4;
 

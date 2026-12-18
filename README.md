@@ -38,6 +38,8 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | G | Drop a crate. On the ring it lands antispinward of the point straight "down" (Coriolis). |
 | V | First person, or back out to the last zoom |
 | P | Graphical effects on / off: bloom, chromatic aberration, vignette and the suns' lens flares |
+| ; | Labels on planets, moons and stars on / off (white text below each, or across one that fills the view) |
+| O | Orbit lines on / off (faint blue circles about each body's parent) |
 | Tab | World and fast travel menu: pick another star system to load (you start at its spawn), or teleport to one of the current system's fast travel points; **Controls** at the bottom lists the keys. Click an entry, or use ↑ / ↓ (or 1–9) and Enter; Tab or Esc closes it. The mouse is released while it's open and recaptured when you pick something |
 | , / . | Time warp slower / faster: 1×, 2×, 5×, 10×, 20×, 50×, 100×. It is world-wide (any player changes it for everyone); the server runs more fixed-size physics steps per tick and caps the warp if it can't keep up |
 
@@ -48,7 +50,7 @@ Ctrl+W and similar browser shortcuts normally go to the browser, not the page. T
 
 The gizmo in the top right shows a set of axes as you are facing them, in Blender's colours (X red, Y green, Z blue); labelled discs are the positive ends, faint rings the negative ends. Click it (press Esc first to release the mouse) to switch between the star system's axes, where +Z is stellar north (the side from which the planets appear to orbit clockwise), and the local frame's: the ring's (Z along its spin axis) or the ship's (Y fore). The caption says which. The yellow arrow is your felt acceleration (the way things fall), labelled in gees, such as `1.0g` on the deck; weightless, the label sits in the centre.
 
-In game, the Tab menu's **Controls** page lists these keys. There is no on-screen readout: a line in the middle of the screen appears only while connecting, or when the mouse isn't captured.
+In game, the Tab menu's **Controls** page lists these keys. There is no on-screen readout: a line in the middle of the screen appears only while connecting, or when the mouse isn't captured, and a brief message near the top shows the time warp when it changes (whoever changed it, and when the server caps it) and the RCS strength when you step it.
 
 ## Layout
 

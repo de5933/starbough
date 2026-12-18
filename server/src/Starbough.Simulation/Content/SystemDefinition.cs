@@ -29,8 +29,9 @@ public sealed record FrameEntry(
 /// A sphere centred on the frame's origin, for light and shadow: <c>radius</c> (m) and, if it shines, its
 /// <c>luminosity</c> (W) and the effective <c>temperature</c> (K) that sets its light's colour (a Sun-like 5,772 K when
 /// left out). A body without luminosity only occludes. It has no gravity: give the frame a gravity source for that.
+/// <c>name</c> is what the client labels it with (the frame id if left out).
 /// </summary>
-public sealed record BodyEntry(double Radius, double? Luminosity = null, double? Temperature = null);
+public sealed record BodyEntry(double Radius, double? Luminosity = null, double? Temperature = null, string? Name = null);
 
 /// <summary>
 /// A scripted flight plan (see <see cref="ProfileMotion"/>), starting from the frame's position, velocity,

@@ -20,7 +20,12 @@
         font: 14px/1.4 ui-monospace, monospace; color: #ffd36a; text-shadow: 0 0 4px #000;
         pointer-events: none; display: none;
       }
-      #velocity { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      #notice {
+        position: fixed; left: 50%; top: 16%; transform: translateX(-50%); padding: 4px 12px;
+        font: 15px/1.4 ui-monospace, monospace; color: #dfe8f0; background: rgba(0, 0, 0, 0.45); border-radius: 4px;
+        white-space: pre; pointer-events: none; display: none;
+      }
+      #velocity, #labels { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       #menu {
         top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; max-height: 80vh; overflow-y: auto;
         padding: 10px 14px; font-size: 14px; background: rgba(0, 0, 0, 0.75); pointer-events: auto; display: none;
@@ -44,8 +49,10 @@
     <div id="status" class="panel"></div>
     <canvas id="axes" title="Axes: X red, Y green, Z blue. Click to switch between the star system's (Z is stellar north) and the local frame's. Yellow: felt acceleration."></canvas>
     <canvas id="velocity"></canvas>
+    <canvas id="labels"></canvas>
     <div id="crosshair"></div>
     <div id="prompt"></div>
+    <div id="notice"></div>
     <div id="menu" class="panel"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

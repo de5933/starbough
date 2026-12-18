@@ -38,7 +38,7 @@ public static class MessageMapping
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
 
-    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature);
+    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature, b.Name);
 
     public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
 

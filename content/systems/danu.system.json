@@ -14,6 +14,7 @@
       "kind": "fixed",
       "position": [2.2257171e13, 0, 0],
       "body": {
+        "name": "Danu A",
         "radius": 5.71865e8,
         "luminosity": 1.26823e26,
         "temperature": 4830
@@ -26,6 +27,7 @@
       "kind": "fixed",
       "position": [-7.5888008e13, 0, 0],
       "body": {
+        "name": "Danu B",
         "radius": 2.19146e8,
         "luminosity": 3.4556e24,
         "temperature": 3170
@@ -38,6 +40,7 @@
       "kind": "fixed",
       "position": [3.8147457e9, -6.6073334e9, 0],
       "body": {
+        "name": "Danu b",
         "radius": 4.0449e6
       }
     },
@@ -48,6 +51,7 @@
       "kind": "fixed",
       "position": [-2.0664674e10, 7.5213263e9, 0],
       "body": {
+        "name": "Lugh",
         "radius": 6.2133e6
       }
     },
@@ -58,6 +62,7 @@
       "kind": "fixed",
       "position": [1.1886665e10, 4.4361637e10, 0],
       "body": {
+        "name": "Danu d",
         "radius": 4.7097e6
       }
     },
@@ -68,6 +73,7 @@
       "kind": "fixed",
       "position": [-1.4712428e11, -1.7533588e11, 0],
       "body": {
+        "name": "Danu Belt 1",
         "radius": 75800
       }
     },
@@ -78,6 +84,7 @@
       "kind": "fixed",
       "position": [2.9942691e11, 1.0898248e11, 0],
       "body": {
+        "name": "Danu Belt 2",
         "radius": 71520
       }
     },
@@ -88,6 +95,7 @@
       "kind": "fixed",
       "position": [-4.5178557e11, 7.8251556e11, 0],
       "body": {
+        "name": "Mannannán",
         "radius": 6.87253e7
       }
     },
@@ -98,6 +106,7 @@
       "kind": "fixed",
       "position": [-5.9510762e11, -2.2209719e12, 0],
       "body": {
+        "name": "Danu f",
         "radius": 2.23037e7
       }
     },
@@ -108,6 +117,7 @@
       "kind": "fixed",
       "position": [-1.1970705e8, -3.2889242e8, 0],
       "body": {
+        "name": "Boann",
         "radius": 5.5e5
       }
     },
@@ -118,6 +128,7 @@
       "kind": "fixed",
       "position": [0, 4.2e8, 0],
       "body": {
+        "name": "Mannannán II",
         "radius": 3.705e5
       }
     },
@@ -128,6 +139,7 @@
       "kind": "fixed",
       "position": [-4.5301157e8, 7.9878162e7, 0],
       "body": {
+        "name": "Mannannán III",
         "radius": 3.8e5
       }
     },
@@ -138,6 +150,7 @@
       "kind": "fixed",
       "position": [5.3472159e8, -2.4934477e8, 0],
       "body": {
+        "name": "Safford host",
         "radius": 31500
       }
     },

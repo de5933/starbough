@@ -18,6 +18,8 @@ export const KEYBINDINGS: readonly (readonly [keys: string, action: string])[] =
   ["V", "first / third person"],
   [", / .", "time warp slower / faster (1× to 100×, for everyone)"],
   ["P", "graphical effects on / off"],
+  [";", "labels on planets, moons and stars on / off"],
+  ["O", "orbit lines on / off"],
   ["Enter", "fullscreen (Chrome / Edge: also stops Ctrl+W closing the tab)"],
   ["Tab", "this menu: worlds, fast travel, controls"],
 ];

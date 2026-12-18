@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -13,6 +13,8 @@ export interface BodyInfo {
   luminosity?: number;
   /** Effective temperature (K), the colour of a light source's light; absent: Sun-like. */
   temperature?: number;
+  /** What to label it with; absent: the frame's id. */
+  name?: string;
 }
 
 export interface FrameInfo {
@@ -221,6 +223,7 @@ function parseBody(v: unknown): BodyInfo | null {
     if (!isNumber(v.temperature) || v.temperature <= 0) return null;
     body.temperature = v.temperature;
   }
+  if (isString(v.name)) body.name = v.name;
   return body;
 }
 

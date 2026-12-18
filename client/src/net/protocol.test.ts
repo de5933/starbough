@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 11,
+  protocolVersion: 12,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -17,7 +17,7 @@ const hello = {
     name: "Sample",
     frames: [
       { id: "system", parent: null, angularVelocity: [0, 0, 0], model: null },
-      { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26, temperature: 5772 } },
+      { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26, temperature: 5772, name: "Sun" } },
       { id: "moon", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 1.7e6 } },
       { id: "ring", parent: "system", angularVelocity: [0, 0, 0.31321], model: "models/ring.glb" },
     ],

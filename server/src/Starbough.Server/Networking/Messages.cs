@@ -42,8 +42,8 @@ public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
 /// <summary><see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.</summary>
 public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model, BodyInfo? Body = null);
 
-/// <summary>A spherical body: radius (m) and, for a light source, luminosity (W) and effective temperature (K, its colour).</summary>
-public sealed record BodyInfo(double Radius, double? Luminosity, double? Temperature);
+/// <summary>A spherical body: radius (m), its display name, and, for a light source, luminosity (W) and effective temperature (K, its colour).</summary>
+public sealed record BodyInfo(double Radius, double? Luminosity, double? Temperature, string? Name);
 
 /// <summary>Your character: its frame, size, eye offset above the body centre (along up), and initial facing.</summary>
 public sealed record PlayerInfo(string Frame, double Height, double Radius, double EyeOffset, double[] Facing);
@@ -161,7 +161,7 @@ public sealed record TravelMessage(string Point) : ClientMessage;
 
 public static class Protocol
 {
-    public const int Version = 11;
+    public const int Version = 12;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

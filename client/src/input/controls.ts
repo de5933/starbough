@@ -86,6 +86,12 @@ export class Controls {
   private pitch = 0;
   /** Current RCS strength in m/s². */
   thrust = THRUST_DEFAULT;
+  /** Labels on planets, moons and stars (; toggles them). */
+  labels = true;
+  /** Orbit lines for planets, moons and companion stars (O toggles them). */
+  orbits = true;
+  /** Presses of + or − so far (repeats included), changed or not: a press at a limit still deserves a notice. */
+  thrustPresses = 0;
   /** Camera distance behind the eye in metres; 0 is first person. */
   zoom = 0;
   private lastZoom = ZOOM_DEFAULT;
@@ -106,8 +112,16 @@ export class Controls {
       if (this.paused) return; // the Tab menu is open: it handles its own keys
       // + and − repeat while held. By key, not code, so they follow the keyboard layout (= and _ too,
       // so Shift is not needed for +).
-      if (e.key === "+" || e.key === "=") this.thrust = stepThrust(this.thrust, 1);
-      if (e.key === "-" || e.key === "_") this.thrust = stepThrust(this.thrust, -1);
+      if (e.code === "Semicolon" && !e.repeat) this.labels = !this.labels;
+      if (e.code === "KeyO" && !e.repeat) this.orbits = !this.orbits;
+      if (e.key === "+" || e.key === "=") {
+        this.thrust = stepThrust(this.thrust, 1);
+        this.thrustPresses++;
+      }
+      if (e.key === "-" || e.key === "_") {
+        this.thrust = stepThrust(this.thrust, -1);
+        this.thrustPresses++;
+      }
       if (e.repeat) return;
       // , and . step the world-wide time warp once per press (no repeat: a held key would race to the top).
       const warp = warpStepForKey(e.key);

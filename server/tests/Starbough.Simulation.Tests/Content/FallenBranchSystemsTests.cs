@@ -87,6 +87,16 @@ public class FallenBranchSystemsTests
     }
 
     [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Every_body_has_a_short_display_name_for_its_label(string world)
+    {
+        var bodies = Load(world).Entries.Values.Where(e => e.Body is not null).ToList();
+        Assert.All(bodies, b => Assert.False(string.IsNullOrWhiteSpace(b.Body!.Name), $"{b.Id} has no name"));
+        Assert.All(bodies, b => Assert.True(b.Body!.Name!.Length <= 20 && !b.Body.Name.Contains(':'), $"{b.Id}: '{b.Body.Name}' is not a label"));
+        Assert.Equal(bodies.Count, bodies.Select(b => b.Body!.Name).Distinct().Count());
+    }
+
+    [Theory]
     [InlineData("nova-reach", "nova-reach", 0.733, 4460)]
     [InlineData("danu", "danu-star-a", 0.822, 4830)]
     [InlineData("danu", "danu-star-b", 0.315, 3170)]

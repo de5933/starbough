@@ -12,7 +12,7 @@
       "parent": "system",
       "kind": "fixed",
       "position": [0, 0, 0],
-      "body": { "radius": 6.957e8, "luminosity": 3.828e26, "temperature": 5772 }
+      "body": { "name": "Sun", "radius": 6.957e8, "luminosity": 3.828e26, "temperature": 5772 }
     },
     {
       "$comment": "A K-type companion (0.7 R☉, 0.2 L☉, 4,400 K), 0.62 AU from the station: about half the main sun's light there, so everything casts two shadows, one white and one orange. Not physical (nothing orbits yet); it is here to show multiple suns.",
@@ -20,7 +20,7 @@
       "parent": "system",
       "kind": "fixed",
       "position": [1.496e11, 8.976e10, 2.0e10],
-      "body": { "radius": 4.87e8, "luminosity": 7.656e25, "temperature": 4400 }
+      "body": { "name": "Companion", "radius": 4.87e8, "luminosity": 7.656e25, "temperature": 4400 }
     },
     {
       "$comment": "Non-rotating station frame, 1 AU from the sun in the orbital (XY) plane. Walkable with no model: open space, where anything that leaves the ring or the ship floats.",

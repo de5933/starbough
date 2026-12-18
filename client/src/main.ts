@@ -4,20 +4,25 @@ import { add, conjugate, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { AxisGizmo } from "./scene/axes";
+import { SkyLabels, type LabelTarget } from "./scene/labels";
 import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
+import { Notice, rcsNotice, warpAtLimit, warpNotice } from "./ui/notices";
 import { WorldMenu } from "./ui/worldMenu";
 import { bodyImpostors } from "./world/bodies";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
 import { SnapshotBuffer } from "./world/interpolation";
+import { orbitPaths } from "./world/orbits";
 import { starlight, type Starlight } from "./world/sunlight";
 import { applyLook, cameraRotation, freeLook, headingOf, reorientView, rolledUp, transportView } from "./world/look";
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const status = document.getElementById("status") as HTMLDivElement;
+const notice = new Notice(document.getElementById("notice") as HTMLDivElement);
 const prompt = document.getElementById("prompt") as HTMLDivElement;
 const axes = new AxisGizmo(document.getElementById("axes") as HTMLCanvasElement);
 const velocityMarkers = new VelocityMarkers(document.getElementById("velocity") as HTMLCanvasElement);
+const skyLabels = new SkyLabels(document.getElementById("labels") as HTMLCanvasElement);
 
 // Logarithmic depth is needed at system scale (M3); enable on materials then.
 const engine = new Engine(canvas, true);
@@ -45,6 +50,10 @@ let walkRoll = 0;
 let lastTeleport: number | undefined;
 let lastFrame = performance.now() / 1000;
 const ROLL_RATE = 1.2; // rad/s
+/** The time warp (and what was asked) as last noticed, "warp/asked"; undefined until the world's first snapshot. */
+let noticedWarp: string | undefined;
+/** RCS strength presses as last noticed. */
+let noticedThrustPresses = 0;
 /** Each star's light at the camera, brightest first, as last rendered. */
 let lights: Starlight[] = [];
 
@@ -74,6 +83,7 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         walkRoll = 0;
         lastTeleport = undefined;
         lights = [];
+        noticedWarp = undefined; // a new world's warp is not news
         viewFrame = message.player.frame;
         snapshots.tickRate = message.tickRate;
         menu.setWorld(message);
@@ -122,7 +132,11 @@ setInterval(sendInput, 1000 / 30);
 
 engine.runRenderLoop(() => {
   if (controls.hasPendingAction) sendInput();
-  for (const step of controls.takeWarpSteps()) connection.send({ type: "timeWarp", step });
+  const warpSteps = controls.takeWarpSteps();
+  for (const step of warpSteps) connection.send({ type: "timeWarp", step });
+  // A press past either end of the ladder changes nothing, so no change will come to notice: say so at once.
+  const latest = snapshots.latest;
+  if (latest && warpSteps.some((step) => warpAtLimit(latest.warpRequested, step))) notice.show(warpNotice(latest.warp, latest.warpRequested), now());
 
   const sample = snapshots.sample(now());
   const entities = sample.entities;
@@ -185,14 +199,23 @@ engine.runRenderLoop(() => {
     world.setFramePoses(relative);
     world.setStars(conjugate(here.orientation));
     lights = starlight(hello.system.frames, poses, self.frame, camera);
-    world.setBodies(bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame)));
+    const impostors = bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame));
+    world.setBodies(impostors);
+    skyLabels.draw(
+      controls.labels ? labelTargets(hello, impostors, lights) : [],
+      controls.orbits ? orbitPaths(hello.system.frames, poses, here, camera) : [],
+      rotation,
+      world.camera.fov,
+    );
     world.effects.setSuns(lights);
     world.setSuns(lights);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), view, hello.player.height);
   } else {
     velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
+    skyLabels.draw([], [], [0, 0, 0, 1], world.camera.fov);
   }
 
+  updateNotices();
   const text = statusText(self);
   if (status.textContent !== text) status.textContent = text;
   status.style.display = text ? "block" : "none";
@@ -212,6 +235,34 @@ engine.runRenderLoop(() => {
 });
 
 window.addEventListener("resize", () => engine.resize());
+
+/** Labels for the planets and moons drawn on the sky, and for every star not wholly eclipsed. */
+function labelTargets(h: HelloMessage, impostors: ReturnType<typeof bodyImpostors>, stars: readonly Starlight[]): LabelTarget[] {
+  const nameOf = (id: string) => h.system.frames.find((f) => f.id === id)?.body?.name ?? id;
+  return [
+    ...impostors.map((b) => ({ name: b.body.name ?? b.id, direction: b.direction, angularRadius: b.angularRadius })),
+    ...stars.filter((s) => s.visibleFraction > 0).map((s) => ({ name: nameOf(s.frame), direction: s.direction, angularRadius: s.angularRadius })),
+  ];
+}
+
+/**
+ * Puts up a notice when the time warp changes (anyone may change it, and the server may cap it) or the RCS strength
+ * is stepped, and fades the notice out.
+ */
+function updateNotices(): void {
+  const t = now();
+  const latest = snapshots.latest;
+  if (latest) {
+    const warp = `${latest.warp}/${latest.warpRequested}`;
+    if (noticedWarp !== undefined && warp !== noticedWarp) notice.show(warpNotice(latest.warp, latest.warpRequested), t);
+    noticedWarp = warp;
+  }
+  if (controls.thrustPresses !== noticedThrustPresses) {
+    noticedThrustPresses = controls.thrustPresses;
+    notice.show(rcsNotice(controls.thrust), t);
+  }
+  notice.update(t);
+}
 
 /**
  * What the player needs telling, in the middle of the screen, or "" in play: the connection, a server on the wrong

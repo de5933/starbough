@@ -14,6 +14,7 @@
       "kind": "fixed",
       "position": [0, 0, 0],
       "body": {
+        "name": "Nova Reach",
         "radius": 5.09948e8,
         "luminosity": 7.33184e25,
         "temperature": 4460
@@ -26,6 +27,7 @@
       "kind": "fixed",
       "position": [-4.0626468e10, -1.4786825e10, 0],
       "body": {
+        "name": "Nova Reach I",
         "radius": 4.1448e6
       }
     },
@@ -36,6 +38,7 @@
       "kind": "fixed",
       "position": [3.1006284e10, -8.5189065e10, 0],
       "body": {
+        "name": "Nova Reach II",
         "radius": 4.8033e6
       }
     },
@@ -46,6 +49,7 @@
       "kind": "fixed",
       "position": [5.4265996e11, 5.4265996e11, 0],
       "body": {
+        "name": "Goibniu",
         "radius": 7.34245e7
       }
     },
@@ -56,6 +60,7 @@
       "kind": "fixed",
       "position": [3.3646476e7, -1.2557036e8, 0],
       "body": {
+        "name": "Safford host",
         "radius": 15000
       }
     },

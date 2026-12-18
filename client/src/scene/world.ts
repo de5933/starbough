@@ -459,7 +459,7 @@ function createStars(scene: Scene, count: number, radius: number): Mesh {
     const a = random() * Math.PI * 2;
     const r = Math.sqrt(1 - z * z);
     positions.push(Math.cos(a) * r * radius, Math.sin(a) * r * radius, z * radius);
-    const b = 0.5 + random() * 0.5;
+    const b = 0.4 + 0.6 * random() ** 3; // mostly faint, a few bright: those pass the bloom threshold and glow
     colors.push(b, b, b * (0.85 + random() * 0.15), 1);
   }
 
@@ -469,7 +469,7 @@ function createStars(scene: Scene, count: number, radius: number): Mesh {
   data.colors = colors;
   data.applyToMesh(mesh);
   const m = new StandardMaterial("stars", scene);
-  m.emissiveColor = new Color3(1, 1, 1);
+  m.emissiveColor = new Color3(1.5, 1.5, 1.5); // over white for the brightest third of the stars, which glow
   m.disableLighting = true;
   m.pointsCloud = true;
   m.pointSize = 2;
