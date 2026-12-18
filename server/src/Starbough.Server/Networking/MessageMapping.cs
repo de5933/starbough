@@ -31,7 +31,9 @@ public static class MessageMapping
         Size: e.Crate is { } c ? Wire(c.Size) : null,
         Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb.Point) : null,
         PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null,
-        Teleport: e.Player?.Teleport is { } t ? new TeleportMessage(t.Seq, Wire(t.Facing)) : null);
+        Teleport: e.Player?.Teleport is { } t ? new TeleportMessage(t.Seq, Wire(t.Facing)) : null,
+        Facing: e.Player is { } heading ? Wire(heading.Facing) : null,
+        Look: e.Player is { } looking ? Wire(looking.Look) : null);
 
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));

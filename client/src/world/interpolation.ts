@@ -1,4 +1,4 @@
-import { lerp, normalize, slerp } from "../math/vec";
+import { lerp, normalize, slerp, type Vec3 } from "../math/vec";
 import type { EntityState, FramePose, SnapshotMessage } from "../net/protocol";
 
 /** The world at one render instant: server time, frame poses and entities. */
@@ -25,8 +25,16 @@ export function interpolateEntity(a: EntityState, b: EntityState, t: number): En
     velocity: lerp(a.velocity, b.velocity, t),
     orientation: slerp(a.orientation, b.orientation, t),
   };
-  if (a.up && b.up) out.up = normalize(lerp(a.up, b.up, t));
+  if (a.up && b.up) out.up = blendDirection(a.up, b.up, t);
+  if (a.facing && b.facing) out.facing = blendDirection(a.facing, b.facing, t);
+  if (a.look && b.look) out.look = blendDirection(a.look, b.look, t);
   return out;
+}
+
+/** Unit vectors blended (normalised lerp); the later one when they are (nearly) opposite. */
+function blendDirection(a: Vec3, b: Vec3, t: number): Vec3 {
+  const mixed = lerp(a, b, t);
+  return Math.hypot(...mixed) > 1e-6 ? normalize(mixed) : b;
 }
 
 /**

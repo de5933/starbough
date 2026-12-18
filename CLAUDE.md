@@ -8,7 +8,7 @@
 - Server tests: `cd server && dotnet test`
 - Client: `cd client && npm install && npm run dev` (http://localhost:5173, proxies `/ws` to the server)
 - Client checks: `npm run typecheck`, `npm test`, `npm run build`
-- Regenerate the placeholder models: `cd server && dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb` (and `-- ship ../content/models/ship.glb`; Fallen Branch's Safford habitats: `-- safford-ring ../content/models/safford-ring.glb`, `-- safford-arc danu ../content/models/safford-danu.glb`, likewise `obatala`, `enlil`)
+- Regenerate the placeholder models: `cd server && dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb` (and `-- ship ../content/models/ship.glb`; Fallen Branch's Safford habitats: `-- safford-ring ../content/models/safford-ring.glb`, `-- safford-arc danu ../content/models/safford-danu.glb`, likewise `obatala`, `enlil`; the player avatar: `-- avatar ../content/models/avatar.glb`)
 
 ## Rules
 

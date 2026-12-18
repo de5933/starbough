@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityState, SnapshotMessage } from "../net/protocol";
-import { SnapshotBuffer } from "./interpolation";
+import { interpolateEntity, SnapshotBuffer } from "./interpolation";
 
 const entity = (x: number): EntityState => ({
   id: "p",
@@ -71,5 +71,16 @@ describe("SnapshotBuffer", () => {
     buffer.push(snap(1, 3), 51.0);
     expect(buffer.latest?.time).toBe(1);
     expect(buffer.sample(51.0).entities[0].position[0]).toBe(3);
+  });
+});
+
+describe("interpolateEntity", () => {
+  it("turns the facing and look smoothly, keeping them unit, and takes the later one when they flip round", () => {
+    const a = { ...entity(0), facing: [1, 0, 0] as [number, number, number], look: [0, 0, -1] as [number, number, number] };
+    const b = { ...entity(1), facing: [0, 0, -1] as [number, number, number], look: [0, 0, 1] as [number, number, number] };
+    const mid = interpolateEntity(a, b, 0.5);
+    expect(mid.facing![0]).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(mid.facing![2]).toBeCloseTo(-Math.SQRT1_2, 12);
+    expect(mid.look).toEqual([0, 0, 1]); // opposite: no direction halfway
   });
 });

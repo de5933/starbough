@@ -188,7 +188,7 @@ engine.runRenderLoop(() => {
     world.setBodies(bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame)));
     world.effects.setSuns(lights);
     world.setSuns(lights);
-    world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), hello.player.height, hello.player.radius);
+    world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), view, hello.player.height);
   } else {
     velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
   }

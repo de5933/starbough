@@ -12,7 +12,6 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -26,6 +25,7 @@ import type { BodyImpostor } from "../world/bodies";
 import type { Pose } from "../world/frames";
 import type { Starlight } from "../world/sunlight";
 import { BodyView, NON_BODY_LAYERS } from "./bodies";
+import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
 import {
   MAX_SHADOWED_SUNS,
@@ -65,8 +65,9 @@ export class WorldView {
   private readonly loading = new Set<string>();
   private readonly entities = new Map<string, TransformNode>();
   private readonly crateMaterial: StandardMaterial;
-  private readonly visorMaterial: StandardMaterial;
-  private readonly avatarMaterial: StandardMaterial;
+  /** Players' rigged avatars (content/models/avatar.glb), by entity id: made once the model has loaded. */
+  private readonly avatarFactory: AvatarFactory;
+  private readonly avatars = new Map<string, Avatar>();
   /** Bloom, chromatic aberration, vignette and the suns' lens flares (P toggles them). */
   readonly effects: Effects;
   /**
@@ -121,8 +122,7 @@ export class WorldView {
     this.effects = new Effects(scene, this.camera, this.stars); // the sun sits on the sky with the stars
     this.bodies = new BodyView(scene, this.stars);
     this.crateMaterial = material(scene, "crate", new Color3(0.85, 0.5, 0.15));
-    this.visorMaterial = material(scene, "visor", new Color3(0.9, 0.1, 0.1), true);
-    this.avatarMaterial = material(scene, "avatar", new Color3(0.2, 0.6, 0.9));
+    this.avatarFactory = new AvatarFactory(scene, allowLights);
   }
 
   /** The scene node for a frame (created on first use, at the player's origin until posed). */
@@ -268,6 +268,8 @@ export class WorldView {
    */
   reset(): void {
     this.generation++;
+    for (const avatar of this.avatars.values()) avatar.dispose();
+    this.avatars.clear();
     for (const node of this.entities.values()) node.dispose(); // first: they hang off frame nodes, and share materials
     this.entities.clear();
     this.entityCasters = [];
@@ -312,14 +314,20 @@ export class WorldView {
     this.camera.rotationQuaternion!.copyFrom(q4(rotation));
   }
 
-  /** Syncs meshes with the entity list. The local player's avatar is shown only when <paramref name="showSelf"/>. */
-  sync(entities: EntityState[], selfId: string, showSelf: boolean, selfFacing: Vec3 | null, height: number, radius: number): void {
+  /**
+   * Syncs meshes with the entity list. The local player's avatar is shown only when <paramref name="showSelf"/>; it
+   * faces <paramref name="selfFacing"/> and looks along <paramref name="selfLook"/> (the local view, ahead of the
+   * server's echo of it), except seated, when the body faces the seat's way. Other players face and look as the server
+   * says. Avatars play the clip their state calls for.
+   */
+  sync(entities: EntityState[], selfId: string, showSelf: boolean, selfFacing: Vec3 | null, selfLook: Vec3 | null, height: number): void {
+    const dt = Math.min(0.1, this.scene.getEngine().getDeltaTime() / 1000);
     const seen = new Set<string>();
     for (const e of entities) {
       seen.add(e.id);
       let node = this.entities.get(e.id);
       if (!node) {
-        node = e.kind === "player" ? this.createAvatar(e.id, height, radius) : this.createCrate(e);
+        node = e.kind === "player" ? this.createPlayer(e.id) : this.createCrate(e);
         this.entities.set(e.id, node);
       }
 
@@ -327,10 +335,15 @@ export class WorldView {
       if (node.parent !== frame) node.parent = frame;
       node.position.copyFrom(v3(e.position));
       if (e.kind === "player" && e.up) {
-        const facing = e.id === selfId && selfFacing ? selfFacing : null;
+        const self = e.id === selfId;
+        const facing = (self && e.mode !== "seated" ? selfFacing : null) ?? e.facing ?? selfFacing ?? anyPerpendicular(e.up);
         node.rotationQuaternion = q4(avatarRotation(e.up, facing));
-        node.scaling.y = (e.height ?? height) / height; // crouching squashes the avatar
-        node.setEnabled(e.id !== selfId || showSelf);
+        node.setEnabled(!self || showSelf);
+        const avatar = this.avatarFor(e.id, node);
+        if (avatar) {
+          avatar.place(e.height ?? height);
+          avatar.update({ ...e, up: e.up, facing, look: (self ? selfLook : null) ?? e.look ?? null }, dt);
+        }
       } else {
         node.rotationQuaternion = q4(e.orientation);
       }
@@ -340,27 +353,35 @@ export class WorldView {
 
     for (const [id, node] of this.entities) {
       if (!seen.has(id)) {
+        this.avatars.get(id)?.dispose();
+        this.avatars.delete(id);
         node.dispose();
         this.entities.delete(id);
       }
     }
   }
 
-  private createAvatar(id: string, height: number, radius: number): TransformNode {
-    const root = new TransformNode(`avatar-${id}`, this.scene);
-    const body = CreateCapsule(`avatar-body-${id}`, { height, radius }, this.scene);
-    body.material = this.avatarMaterial;
-    body.isBlocker = true;
-    body.renderingGroupId = WORLD_GROUP;
-    body.parent = root;
-    const visor = CreateBox(`avatar-visor-${id}`, { width: 0.35, height: 0.12, depth: 0.1 }, this.scene);
-    visor.material = this.visorMaterial;
-    visor.renderingGroupId = WORLD_GROUP;
-    visor.position = new Vector3(0, height / 2 - 0.25, -radius);
-    visor.parent = root;
-    this.castAndReceive(body);
-    this.castAndReceive(visor);
-    return root;
+  /** A player's node: its origin the body centre, local +Y up and −Z facing. The avatar hangs off it once loaded. */
+  private createPlayer(id: string): TransformNode {
+    return new TransformNode(`player-${id}`, this.scene);
+  }
+
+  /** The player's avatar, made (and hung off its node) as soon as the model has loaded. */
+  private avatarFor(id: string, node: TransformNode): Avatar | null {
+    let avatar = this.avatars.get(id) ?? null;
+    if (avatar) return avatar;
+    avatar = this.avatarFactory.create(id);
+    if (!avatar) return null;
+    avatar.root.parent = node;
+    for (const mesh of avatar.meshes) {
+      mesh.renderingGroupId = WORLD_GROUP;
+      mesh.isBlocker = true;
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true; // a skinned mesh's bounds are its rest pose's: never cull it when posed
+      this.castAndReceive(mesh);
+    }
+    this.avatars.set(id, avatar);
+    return avatar;
   }
 
   private createCrate(e: EntityState): TransformNode {

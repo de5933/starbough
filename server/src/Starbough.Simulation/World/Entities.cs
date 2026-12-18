@@ -35,6 +35,15 @@ public sealed class Player(string id, ReferenceFrame frame, BodyHandle body, Vec
 
     public bool Crouching { get; internal set; }
 
+    /// <summary>Where the player looks (unit, frame axes): the view of their last input.</summary>
+    public Vector3d Look { get; internal set; } = -Vector3d.UnitZ;
+
+    /// <summary>
+    /// Which way the body faces (unit, frame axes, perpendicular to <see cref="Up"/>): the look levelled against up, kept
+    /// when looking straight up or down; seated, the seat's forward.
+    /// </summary>
+    public Vector3d Facing { get; internal set; } = -Vector3d.UnitZ;
+
     /// <summary>The seat this player sits in (<see cref="CharacterMode.Seated"/>), if any, in its frame's coordinates.</summary>
     public Marker? Seat { get; internal set; }
 
@@ -83,8 +92,9 @@ public sealed record EntityState(
     PlayerView? Player,
     CrateView? Crate);
 
-/// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.</summary>
-public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset, TeleportView? Teleport = null);
+/// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.
+/// <see cref="Facing"/> is the body's heading and <see cref="Look"/> where the player looks (frame axes).</summary>
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset, TeleportView? Teleport, Vector3d Facing, Vector3d Look);
 
 /// <summary>The player's <see cref="Seq"/>th teleport, which left it looking along <see cref="Facing"/> (its frame's axes).</summary>
 public sealed record TeleportView(int Seq, Vector3d Facing);

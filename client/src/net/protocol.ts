@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -100,6 +100,10 @@ export interface EntityState {
    * "snap the view to `facing`": a teleport is a jump, not a reparent, and a seat turns you to face its way.
    */
   teleport?: TeleportInfo;
+  /** The body's heading (unit, perpendicular to `up`; seated, the seat's way), in the axes of `frame`. */
+  facing?: Vec3;
+  /** Where the player looks (unit), in the axes of `frame`: the avatar's head turns to it. */
+  look?: Vec3;
   // Crates
   size?: Vec3;
   /** Where the crate would have landed without Coriolis, and the surface normal there. */
@@ -291,6 +295,8 @@ function parseEntity(v: unknown): EntityState | null {
   if (isObject(v.teleport) && isNumber(v.teleport.seq) && isVec3(v.teleport.facing)) {
     entity.teleport = { seq: v.teleport.seq, facing: v.teleport.facing };
   }
+  if (isVec3(v.facing)) entity.facing = v.facing;
+  if (isVec3(v.look)) entity.look = v.look;
   if (isVec3(v.size)) entity.size = v.size;
   if (isVec3(v.plumb)) entity.plumb = v.plumb;
   if (isVec3(v.plumbNormal)) entity.plumbNormal = v.plumbNormal;

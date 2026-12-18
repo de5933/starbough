@@ -84,6 +84,8 @@ public class SeatingTests
         TestMath.Close(held, seated.Position, 1e-3);
         Assert.True(seated.Velocity.Length < 1e-3);
         TestMath.Close(seat.Up, seated.Player.Up, 1e-9);
+        TestMath.Close(seat.Forward, seated.Player.Facing, 1e-9); // the body faces the seat's way, wherever you look
+        TestMath.Close((seat.Up + seat.Forward).Normalized(), seated.Player.Look, 1e-9);
         Assert.Equal("Stand up", world.Entities.OfType<Player>().Single().Interaction);
 
         world.SetInput("p", CharacterInput.None with { Interact = true, View = seat.Forward }, "ring");
@@ -135,5 +137,25 @@ public class SeatingTests
         Assert.Equal("ship", p.Frame);
         Assert.Equal(CharacterMode.Seated, p.Player!.Mode);
         Assert.True(worst < 1e-3, $"drifted {worst:G3} m off the seat");
+    }
+
+    [Fact]
+    public void Standing_the_body_faces_the_look_levelled_and_keeps_its_heading_looking_straight_up()
+    {
+        using var world = CreateWorld();
+        var seat = Seat("ring.glb", "Seat.001");
+        world.AddPlayer("p", InFrontOf(seat, 1.3), "ring");
+        Run(world, 1);
+        var up = State(world, "p").Player!.Up;
+        var level = Vector3d.Cross(up, Vector3d.UnitZ).Normalized(); // along the deck
+        world.SetInput("p", CharacterInput.None with { View = (level + up * 0.8).Normalized() }, "ring");
+        world.Step(Dt);
+        var p = State(world, "p").Player!;
+        TestMath.Close(level, p.Facing, 1e-6);
+        TestMath.Close((level + up * 0.8).Normalized(), p.Look, 1e-9);
+
+        world.SetInput("p", CharacterInput.None with { View = up }, "ring");
+        world.Step(Dt);
+        TestMath.Close(level, State(world, "p").Player!.Facing, 1e-3);
     }
 }

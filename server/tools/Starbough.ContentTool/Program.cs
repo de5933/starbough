@@ -8,6 +8,15 @@ using Starbough.ContentTool;
 //   dotnet run --project tools/Starbough.ContentTool -- safford-ring ../content/models/safford-ring.glb
 //   dotnet run --project tools/Starbough.ContentTool -- safford-arc danu ../content/models/safford-danu.glb
 //   (safford-arc takes danu | obatala | enlil, or an arc angle in degrees)
+// The player's rigged, animated avatar:
+//   dotnet run --project tools/Starbough.ContentTool -- avatar ../content/models/avatar.glb
+if (args is ["avatar", var avatarPath])
+{
+    AvatarWriter.Write(avatarPath);
+    Console.WriteLine($"Wrote {avatarPath}: {AvatarLayout.Joints.Length} joints, {AvatarLayout.Parts.Length} boxes, {AvatarLayout.Clips.Length} clips");
+    return 0;
+}
+
 var arcs = new Dictionary<string, float>
 {
     ["danu"] = 33.9f,
@@ -27,7 +36,7 @@ var arcs = new Dictionary<string, float>
 
 if (kind is not { } k)
 {
-    Console.Error.WriteLine("usage: Starbough.ContentTool (ring | ship | safford-ring) <output.glb>");
+    Console.Error.WriteLine("usage: Starbough.ContentTool (ring | ship | safford-ring | avatar) <output.glb>");
     Console.Error.WriteLine("       Starbough.ContentTool safford-arc (danu | obatala | enlil | <degrees>) <output.glb>");
     return 1;
 }

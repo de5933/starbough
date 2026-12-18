@@ -81,6 +81,8 @@ Protocol v8: `hello` adds `world`, `worlds` ({id, name}, menu order) and `travel
 
 Seats (protocol v10): `Seat*` markers in a frame's model (content/README.md). Interact while looking at a free seat within reach (crate first, then seat, then ladder) sits the player down: mode `seated`, the crouched capsule held on the cushion each step, at rest in the seat's frame with gravity off (so a pilot stays put through a burn and a flip), up along the seat's up. Sitting bumps the player's `teleport` seq with the seat's facing, so the client turns to face the seat's way; the view is free after that. Interact or jump gets up: crouched, 0.6 m in front of the seat on the floor below it, standing up straight on the next step if there is headroom. A seated player who is reparented (or teleports) leaves the seat.
 
+Avatars (protocol v11): players' entities carry `facing` (the body's heading: the look levelled against up, kept when looking straight up or down; seated, the seat's forward) and `look` (the view). The client gives each player a copy of `models/avatar.glb` (rigged, with named clips; content/README.md) on its node, feet at the bottom of the body. `scene/avatarAnimation.ts` picks the clip from the player's state (seated: Sit; climbing: Climb at the speed along the ladder; floating: Float; on the ground: Walk or CrouchWalk at the speed along the floor, Idle or Crouch standing still) and cross-fades clip weights over 0.2 s; after the animations each frame the head turns toward `look` (clamped). The local player's avatar uses the local view, ahead of the server's echo.
+
 ## Milestones
 
 - **M0** Scaffold. Server ↔ client over WebSocket, CI.

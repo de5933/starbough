@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 10,
+  protocolVersion: 11,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -48,6 +48,8 @@ const player = {
     euler: [0, 0, 0],
   },
   teleport: { seq: 2, facing: [0, 0, -1] },
+  facing: [1, 0, 0],
+  look: [0.8, 0.6, 0],
 };
 
 describe("parseServerMessage", () => {

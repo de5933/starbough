@@ -146,6 +146,7 @@ public sealed class GameWorld : IDisposable
         player.Grounded = false;
         player.Input = CharacterInput.None with { View = facing, ViewUp = up };
         player.InputFrame = null;
+        player.Look = player.Facing = facing;
         player.LastTeleport = new TeleportView((player.LastTeleport?.Seq ?? 0) + 1, facing);
     }
 
@@ -280,7 +281,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching), pl.LastTeleport) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching), pl.LastTeleport, pl.Facing, pl.Look) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 
@@ -406,6 +407,7 @@ public sealed class GameWorld : IDisposable
         var weight = felt.Static;
 
         var view = input.View == Vector3d.Zero ? SpawnPoint.Forward : input.View.Normalized();
+        player.Look = view;
         if (player.Mode == CharacterMode.Seated)
         {
             UpdateSeated(player, space, input, view);
@@ -429,6 +431,7 @@ public sealed class GameWorld : IDisposable
 
         var up = player.Up;
         physics.SetOrientation(player.Body, Quaterniond.FromTo(Vector3d.UnitY, up));
+        player.Facing = Level(view, up) ?? Level(player.Facing, up) ?? Orthogonal(up);
 
         var footReach = s.HeightFor(player.Crouching) / 2 + 0.08;
         var hit = physics.RayCast(position, -up, footReach + 0.5, player.Body);
@@ -581,6 +584,7 @@ public sealed class GameWorld : IDisposable
     private void HoldOnSeat(Player player, FramePhysicsSpace physics, Marker seat)
     {
         player.Up = seat.Up;
+        player.Facing = Level(seat.Forward, seat.Up) ?? Orthogonal(seat.Up);
         player.Grounded = true;
         physics.SetOrientation(player.Body, Quaterniond.FromTo(Vector3d.UnitY, seat.Up));
         physics.SetPosition(player.Body, Seating.SeatedCentre(seat.Position, seat.Up, Settings));

@@ -69,6 +69,8 @@ public sealed record FramePoseMessage(string Id, double[] Position, double[] Ori
 /// One entity. Players carry <see cref="Up"/>, <see cref="Mode"/> (walking, climbing, floating, seated),
 /// <see cref="Grounded"/>, <see cref="Crouching"/> with the current <see cref="Height"/> and <see cref="EyeOffset"/>, <see cref="Interaction"/> (what the interact key would do now, e.g. "Climb ladder") and <see cref="Gravity"/>; crates carry <see cref="Size"/>, and <see cref="Plumb"/>
 /// with <see cref="PlumbNormal"/> (where they would have landed without Coriolis, and the surface's normal there).
+/// Players also carry <see cref="Facing"/>, the body's heading (unit, perpendicular to up; seated, the seat's way), and
+/// <see cref="Look"/>, where they look (unit), both in the frame's axes: other clients turn the avatar and its head by them.
 /// A player whose view the server has set (fast travel, sitting down) carries <see cref="Teleport"/> from then on: how many times, and the facing it set last.
 /// </summary>
 public sealed record EntityMessage(
@@ -89,7 +91,9 @@ public sealed record EntityMessage(
     double[]? Size = null,
     double[]? Plumb = null,
     double[]? PlumbNormal = null,
-    TeleportMessage? Teleport = null);
+    TeleportMessage? Teleport = null,
+    double[]? Facing = null,
+    double[]? Look = null);
 
 /// <summary>
 /// A player's latest fast travel: the <see cref="Seq"/>th (1, 2, …) teleport since it joined the world, which left it
@@ -157,7 +161,7 @@ public sealed record TravelMessage(string Point) : ClientMessage;
 
 public static class Protocol
 {
-    public const int Version = 10;
+    public const int Version = 11;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
