@@ -19,6 +19,7 @@ const snap = (time: number, x: number, warp = 1): SnapshotMessage => ({
   warpRequested: warp,
   frames: [{ id: "ship", position: [0, 0, 10 * x], orientation: [0, 0, 0, 1] }],
   entities: [entity(x)],
+  doors: [{ id: "Airlock.Ship.Outer", frame: "ship", open: Math.min(1, x / 10) }],
 });
 
 describe("SnapshotBuffer", () => {
@@ -30,6 +31,7 @@ describe("SnapshotBuffer", () => {
     const sample = buffer.sample(50.15);
     expect(sample.entities[0].position[0]).toBeCloseTo(5, 9);
     expect(sample.frames[0].position[2]).toBeCloseTo(50, 9);
+    expect(sample.doors[0].open).toBeCloseTo(0.5, 9); // doors slide smoothly too
     expect(sample.time).toBeCloseTo(1.05, 9);
   });
 

@@ -250,6 +250,13 @@ public static class SurfaceLayout
                 HallFloor, HallFloor + CorridorHeight, CorridorEndZ, CorridorEndZ + Wall);
         }
 
+        // The airlock: a door across each end of the corridor, sliding east into the ground beside it (doors slide
+        // along their local +X by their width; content/README.md). The chamber between is the corridor's middle.
+        foreach (var (name, z) in new[] { ("Outer", CorridorEndZ + Wall + 1.0f), ("Inner", hallNorth - 1.0f) })
+        {
+            Box($"Airlock.Site.{name}-door", "Door", -cw - 0.2f, cw + 0.2f, HallFloor + 0.01f, HallFloor + CorridorHeight - 0.01f, z - 0.075f, z + 0.075f);
+        }
+
         // The hall: floor, ceiling, four walls (the north one with the corridor's opening).
         var h = HallSize / 2;
         var top = HallFloor + HallHeight;

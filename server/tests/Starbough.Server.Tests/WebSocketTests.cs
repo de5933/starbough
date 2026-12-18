@@ -25,7 +25,7 @@ public class WebSocketTests(SampleWorldFactory factory) : IClassFixture<SampleWo
         var hello = await ReceiveJsonAsync(socket, cts.Token);
         Assert.Equal("hello", hello.GetProperty("type").GetString());
         Assert.Equal(60, hello.GetProperty("tickRate").GetInt32());
-        Assert.Equal(14, hello.GetProperty("protocolVersion").GetInt32());
+        Assert.Equal(15, hello.GetProperty("protocolVersion").GetInt32());
         Assert.False(string.IsNullOrEmpty(hello.GetProperty("clientId").GetString()));
         Assert.Equal("ring", hello.GetProperty("player").GetProperty("frame").GetString());
         var playerId = hello.GetProperty("playerId").GetString()!;
@@ -62,6 +62,8 @@ public class WebSocketTests(SampleWorldFactory factory) : IClassFixture<SampleWo
         Assert.Equal(12.6, ship.GetProperty("position")[2].GetDouble(), 6); // docked at the hub
         Assert.Equal(4, ship.GetProperty("orientation").GetArrayLength());
         Assert.Contains(snapshot.GetProperty("entities").EnumerateArray(), e => e.GetProperty("frame").GetString() == "ship");
+        Assert.Contains(snapshot.GetProperty("doors").EnumerateArray(), d =>
+            d.GetProperty("id").GetString() == "Airlock.Ship.Outer" && d.GetProperty("frame").GetString() == "ship" && d.GetProperty("open").GetDouble() == 0);
     }
 
     [Fact]
@@ -191,7 +193,7 @@ public class WebSocketTests(SampleWorldFactory factory) : IClassFixture<SampleWo
         await SendAsync(socket, $$"""{"type":"joinWorld","world":"{{target}}"}""", cts.Token);
         var fresh = await ReceiveUntilAsync(socket, "hello", cts.Token);
         Assert.Equal(target, fresh.GetProperty("world").GetString());
-        Assert.Equal(14, fresh.GetProperty("protocolVersion").GetInt32());
+        Assert.Equal(15, fresh.GetProperty("protocolVersion").GetInt32());
         var freshId = fresh.GetProperty("playerId").GetString()!;
         var spawnFrame = fresh.GetProperty("player").GetProperty("frame").GetString();
         var frameIds = fresh.GetProperty("system").GetProperty("frames").EnumerateArray().Select(f => f.GetProperty("id").GetString()).ToHashSet();

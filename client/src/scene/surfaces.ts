@@ -24,6 +24,7 @@ const KINDS: Record<string, SurfaceKind> = {
   Raft: "panel",
   Engine: "grime",
   Cargo: "panel",
+  Door: "panel",
   Ballast: "rock",
   Concrete: "concrete",
   Regolith: "rock",

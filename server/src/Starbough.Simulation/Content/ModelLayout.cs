@@ -40,8 +40,8 @@ public sealed record ColliderMesh(string Name, IReadOnlyList<Vector3d> Vertices,
 /// What the simulation needs from a .glb, read by node-name convention (see content/README.md):
 /// <c>-col</c> and <c>-colonly</c> nodes become static colliders, <c>-colmesh</c> nodes static triangle-mesh
 /// colliders (irregular surfaces such as rock), <c>-ladder</c> nodes climbable volumes (climb along local +Y),
-/// <c>-bounds</c> nodes the volume the frame owns (an entity inside it belongs to the frame), and empty nodes
-/// become markers. Apart from <c>-colmesh</c>, meshes are read as oriented boxes from their local bounds and the
+/// <c>-bounds</c> nodes the volume the frame owns (an entity inside it belongs to the frame), <c>-door</c> nodes sliding
+/// doors (drawn, and solid where they are: see <see cref="Doors"/>), and empty nodes become markers. Apart from <c>-colmesh</c>, meshes are read as oriented boxes from their local bounds and the
 /// node's world transform. A model with no bounds is unbounded: it owns all space nothing else claims.
 /// </summary>
 public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnlyList<OrientedBox> Ladders, IReadOnlyList<Marker> Markers, IReadOnlyList<OrientedBox> Bounds)
@@ -49,11 +49,18 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
     /// <summary>Triangle-mesh colliders (<c>-colmesh</c> nodes).</summary>
     public IReadOnlyList<ColliderMesh> MeshColliders { get; init; } = [];
 
+    /// <summary>
+    /// Sliding doors (<c>-door</c> nodes), closed, named without the suffix. A door opens by sliding along its local +X
+    /// by its own width (its X extent); doors named <c>Airlock.&lt;name&gt;.…</c> are one airlock's (see <c>World.Door</c>).
+    /// </summary>
+    public IReadOnlyList<OrientedBox> Doors { get; init; } = [];
+
     public const string ColliderSuffix = "-col";
     public const string CollisionOnlySuffix = "-colonly";
     public const string LadderSuffix = "-ladder";
     public const string BoundsSuffix = "-bounds";
     public const string MeshColliderSuffix = "-colmesh";
+    public const string DoorSuffix = "-door";
 
     /// <summary>Markers whose names start with this (e.g. <c>Crate.003</c>) place a loose cargo crate.</summary>
     public const string CrateMarkerPrefix = "Crate";
@@ -89,6 +96,7 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
         var bounds = new List<OrientedBox>();
         var markers = new List<Marker>();
         var meshes = new List<ColliderMesh>();
+        var doors = new List<OrientedBox>();
 
         foreach (var node in model.DefaultScene.VisualChildren.SelectMany(Flatten))
         {
@@ -115,7 +123,8 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
             var isCollider = name.EndsWith(ColliderSuffix, StringComparison.Ordinal) || name.EndsWith(CollisionOnlySuffix, StringComparison.Ordinal);
             var isLadder = name.EndsWith(LadderSuffix, StringComparison.Ordinal);
             var isBounds = name.EndsWith(BoundsSuffix, StringComparison.Ordinal);
-            if (!isCollider && !isLadder && !isBounds)
+            var isDoor = name.EndsWith(DoorSuffix, StringComparison.Ordinal);
+            if (!isCollider && !isLadder && !isBounds && !isDoor)
             {
                 continue;
             }
@@ -124,11 +133,11 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
             var localCentre = (min + max) / 2;
             var centre = Vector3.Transform(localCentre, world);
             var half = (max - min) / 2 * scale;
-            var box = new OrientedBox(name, new Vector3d(centre.X, centre.Y, centre.Z), orientation, new Vector3d(half.X, half.Y, half.Z));
-            (isLadder ? ladders : isBounds ? bounds : colliders).Add(box);
+            var box = new OrientedBox(isDoor ? name[..^DoorSuffix.Length] : name, new Vector3d(centre.X, centre.Y, centre.Z), orientation, new Vector3d(half.X, half.Y, half.Z));
+            (isDoor ? doors : isLadder ? ladders : isBounds ? bounds : colliders).Add(box);
         }
 
-        return new ModelLayout(colliders, ladders, markers, bounds) { MeshColliders = meshes };
+        return new ModelLayout(colliders, ladders, markers, bounds) { MeshColliders = meshes, Doors = doors };
     }
 
     /// <summary>Every triangle of every primitive of <paramref name="mesh"/>, transformed by <paramref name="world"/>.</summary>

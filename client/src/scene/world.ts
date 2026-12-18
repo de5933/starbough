@@ -22,7 +22,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import { anyPerpendicular, cross, normalize, quatFromBasis, type Quat, type Vec3 } from "../math/vec";
-import type { EntityState } from "../net/protocol";
+import type { DoorState, EntityState } from "../net/protocol";
 import { blackbodyColour } from "../world/blackbody";
 import type { BodyImpostor } from "../world/bodies";
 import type { Pose } from "../world/frames";
@@ -59,6 +59,14 @@ const WORLD_GROUP = 1;
 
 /** Node names with these suffixes are volumes the simulation reads, never drawn (see content/README.md). */
 const HIDDEN_SUFFIXES = ["-colonly", "-ladder", "-bounds"];
+/** Sliding doors: drawn, each its own mesh, slid along its local +X by its width as it opens (see content/README.md). */
+const DOOR_SUFFIX = "-door";
+
+/** A door's leaf and how it moves: `slide` (frame coordinates) takes it from shut to open. */
+interface DoorLeaf {
+  mesh: Mesh;
+  slide: Vector3;
+}
 
 /**
  * The rendered world, in the coordinates of the player's frame (right-handed, same as the server).
@@ -110,6 +118,8 @@ export class WorldView {
   private readonly surfaces: SurfaceTextures;
   /** Bumped by reset(), so a model still loading for the previous world is thrown away when it arrives. */
   private generation = 0;
+  /** Every loaded model's doors, by frame and name ("frame/Airlock.Ship.Outer"). */
+  private readonly doors = new Map<string, DoorLeaf>();
 
   constructor(engine: Engine) {
     const scene = new Scene(engine);
@@ -134,8 +144,8 @@ export class WorldView {
     // Planets' night sides stay dark, but for the one underfoot: it gets the same fill as the ground it continues.
     fill.includeOnlyWithLayerMask = NON_BODY_LAYERS | GROUND_LAYER;
 
-    // A torch beam: warm-white, bright in the middle and fading smoothly (cos^16: half strength ~17° off the axis, all
-    // but gone by the 90° cone's edge, so no rim), reaching ~40 m.
+    // A torch beam: warm-white, bright in the middle and fading smoothly (cos^16: half strength ~17Â° off the axis, all
+    // but gone by the 90Â° cone's edge, so no rim), reaching ~40 m.
     // No shadows (it shines from beside the eye).
     this.flashlight = new SpotLight("flashlight", Vector3.Zero(), new Vector3(0, 0, -1), FLASHLIGHT_ANGLE, 16, scene);
     this.flashlight.diffuse = new Color3(1, 0.96, 0.88);
@@ -209,25 +219,21 @@ export class WorldView {
       const local = Vector3.TransformCoordinates(node.computeWorldMatrix(true).getTranslation(), toFrame);
       this.lamps.push({ frame: frameId, local, range: LAMP_RANGE, intensity: 1.4, diffuse: LAMP_DIFFUSE, specular: LAMP_SPECULAR, shadowMaxZ: 0 });
     }
-    // One mesh per material: a station is tens of thousands of boxes (see mergeModel).
-    for (const mesh of mergeModel(this.scene, `model-${frameId}`, parent, meshes)) {
-      mesh.renderingGroupId = WORLD_GROUP;
-      allowLights(mesh.material);
-      this.surfaces.apply(mesh.material);
-      if (mesh.material instanceof PBRMaterial && mesh.material.name.endsWith("Glow")) {
-        // Lamp heads and beacons: lit from within, bright enough to bloom.
-        mesh.material.emissiveColor = mesh.material.albedoColor.scale(2);
-        continue;
+    // Doors: each leaf baked on its own (so it can move), slid by its width along its local +X as it opens.
+    const leaves = meshes.filter((m) => m.name.endsWith(DOOR_SUFFIX) && m.getTotalVertices() > 0);
+    for (const leaf of leaves) {
+      const { minimum, maximum } = leaf.getBoundingInfo().boundingBox;
+      const width = new Vector3(maximum.x - minimum.x, 0, 0);
+      const slide = Vector3.TransformNormal(Vector3.TransformNormal(width, leaf.computeWorldMatrix(true)), toFrame);
+      const id = leaf.name.slice(0, -DOOR_SUFFIX.length);
+      for (const mesh of mergeModel(this.scene, `door-${frameId}-${id}`, parent, [leaf])) {
+        this.dress(mesh);
+        this.doors.set(`${frameId}/${id}`, { mesh, slide });
       }
-      // Glass (alpha-blended) neither casts nor takes shadows, nor hides the sun's lens flare: sunlight
-      // falls through the windows and canopies, and you can see the sun through them. A pane's opaque outer
-      // face (`*Outside`) takes shadows but likewise lets the sun through.
-      if (mesh.material?.needAlphaBlendingForMesh(mesh)) continue;
-      mesh.receiveShadows = true;
-      if (mesh.material?.name.endsWith("Outside")) continue;
-      mesh.isBlocker = true; // opaque: hides the sun's lens flare
-      this.addSunCaster(mesh);
     }
+    // One mesh per material for the rest: a station is tens of thousands of boxes (see mergeModel).
+    const fixed = meshes.filter((m) => !leaves.includes(m));
+    for (const mesh of mergeModel(this.scene, `model-${frameId}`, parent, fixed)) this.dress(mesh);
 
     if (lampNodes.length > 0) return;
     // No lamps: one light at the frame's origin, whose cube shadow map (when it has the shadow slot) reaches the
@@ -245,6 +251,34 @@ export class WorldView {
     };
     this.lamps.push(lamp);
     this.frameLights.set(frameId, lamp);
+  }
+
+  /** Readies a model's merged mesh for drawing: lights, surface detail, glow, shadows and lens-flare blocking. */
+  private dress(mesh: Mesh): void {
+    mesh.renderingGroupId = WORLD_GROUP;
+    allowLights(mesh.material);
+    this.surfaces.apply(mesh.material);
+    if (mesh.material instanceof PBRMaterial && mesh.material.name.endsWith("Glow")) {
+      // Lamp heads and beacons: lit from within, bright enough to bloom.
+      mesh.material.emissiveColor = mesh.material.albedoColor.scale(2);
+      return;
+    }
+    // Glass (alpha-blended) neither casts nor takes shadows, nor hides the sun's lens flare: sunlight
+    // falls through the windows and canopies, and you can see the sun through them. A pane's opaque outer
+    // face (`*Outside`) takes shadows but likewise lets the sun through.
+    if (mesh.material?.needAlphaBlendingForMesh(mesh)) return;
+    mesh.receiveShadows = true;
+    if (mesh.material?.name.endsWith("Outside")) return;
+    mesh.isBlocker = true; // opaque: hides the sun's lens flare
+    this.addSunCaster(mesh);
+  }
+
+  /** Slides each door's leaf to how far open it is (0 shut to 1 open). Doors of models not yet loaded wait. */
+  setDoors(doors: readonly DoorState[]): void {
+    for (const door of doors) {
+      const leaf = this.doors.get(`${door.frame}/${door.id}`);
+      if (leaf) leaf.mesh.position.copyFrom(leaf.slide).scaleInPlace(door.open);
+    }
   }
 
   /**
@@ -375,6 +409,7 @@ export class WorldView {
     }
     this.lamps = [];
     this.frameLights.clear();
+    this.doors.clear(); // their meshes go with the frame nodes
     this.shadowedFrame = null;
     this.surfaces.releaseAll(); // the shared detail textures outlive the models' materials
     for (const node of this.frames.values()) node.dispose(false, true); // with the models' own materials and textures
@@ -478,7 +513,7 @@ export class WorldView {
     }
   }
 
-  /** A player's node: its origin the body centre, local +Y up and −Z facing. The avatar hangs off it once loaded. */
+  /** A player's node: its origin the body centre, local +Y up and âˆ’Z facing. The avatar hangs off it once loaded. */
   private createPlayer(id: string): TransformNode {
     return new TransformNode(`player-${id}`, this.scene);
   }
@@ -516,7 +551,7 @@ export class WorldView {
   }
 }
 
-/** Avatar orientation: local +Y along up, local −Z along facing (if given). */
+/** Avatar orientation: local +Y along up, local âˆ’Z along facing (if given). */
 function avatarRotation(up: Vec3, facing: Vec3 | null): Quat {
   let f = facing ?? anyPerpendicular(up);
   if (Math.hypot(...cross(f, up)) < 1e-6) f = anyPerpendicular(up);
@@ -571,7 +606,7 @@ function createLampSlot(name: string, scene: Scene): PointLight {
  */
 function createFrameShadows(light: PointLight, camera: Camera): ShadowGenerator {
   const shadows = new ShadowGenerator(1024, light, true, camera);
-  shadows.usePoissonSampling = true; // PCF has no cube-map path; Poisson softens the 0.1–0.2 m texels at the ring's deck
+  shadows.usePoissonSampling = true; // PCF has no cube-map path; Poisson softens the 0.1â€“0.2 m texels at the ring's deck
   shadows.bias = 0.0003; // of the light's depth range: about 4 cm at the ring's 143 m, a few mm in the ship
   shadows.normalBias = 0.02;
   shadows.getShadowMap()!.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; // until a frame light has the slot
@@ -590,7 +625,7 @@ function allowLights(m: Material | null): void {
 
 /**
  * The sun's cascaded shadow map, tuned for the ring (100 m radius) and the ship around the player: four
- * 2048² cascades out to 250 m (about 10 / 22 / 53 / 250 m), stabilised so they do not shimmer as you walk,
+ * 2048Â² cascades out to 250 m (about 10 / 22 / 53 / 250 m), stabilised so they do not shimmer as you walk,
  * PCF filtered. Depth bias is small because the cascades' depth range is clamped to the casters; the
  * normal bias (2 cm, well under the 0.3 m walls) takes care of acne on surfaces grazed by the light.
  */

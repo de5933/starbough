@@ -47,6 +47,11 @@ public class SurfaceSiteWorldTests
         using var world = Enlil();
         world.AddPlayer("p");
         Assert.True(world.Teleport("p", "ereshkigal-pad"));
+        foreach (var door in new[] { "Airlock.Site.Outer", "Airlock.Site.Inner" })
+        {
+            Assert.True(world.SetDoor("ereshkigal-site", door, 1)); // both held open (DoorTests works them by hand)
+        }
+
         var south = Vector3d.UnitZ;
         Run(world, 55, () => world.SetInput("p", CharacterInput.None with { Forward = 1, View = south }));
         var s = State(world, "p");

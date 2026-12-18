@@ -53,7 +53,7 @@ public sealed record PlayerInfo(string Frame, double Height, double Radius, doub
 
 /// <summary>
 /// Periodic world state: every frame's pose relative to its parent (so the client can place one frame's
-/// contents in another's), and every entity, relative to its frame. <see cref="Tick"/> counts real server ticks
+/// contents in another's), every entity, relative to its frame, and how far open every door is. <see cref="Tick"/> counts real server ticks
 /// (at the hello's tick rate); <see cref="Time"/> is world time, which runs <see cref="Warp"/> times faster.
 /// <see cref="Warp"/> is the time warp in effect; <see cref="WarpRequested"/> the one players asked for (higher when the server caps it to keep up).
 /// </summary>
@@ -63,7 +63,11 @@ public sealed record SnapshotMessage(
     int Warp,
     int WarpRequested,
     IReadOnlyList<FramePoseMessage> Frames,
-    IReadOnlyList<EntityMessage> Entities) : ServerMessage;
+    IReadOnlyList<EntityMessage> Entities,
+    IReadOnlyList<DoorMessage> Doors) : ServerMessage;
+
+/// <summary>A sliding door (a <c>-door</c> node, named without the suffix, in its frame's model): 0 shut to 1 open.</summary>
+public sealed record DoorMessage(string Id, string Frame, double Open);
 
 /// <summary>A frame's position and orientation relative to its parent, in the parent's axes.</summary>
 public sealed record FramePoseMessage(string Id, double[] Position, double[] Orientation);
@@ -166,7 +170,7 @@ public sealed record TravelMessage(string Point) : ClientMessage;
 
 public static class Protocol
 {
-    public const int Version = 14;
+    public const int Version = 15;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

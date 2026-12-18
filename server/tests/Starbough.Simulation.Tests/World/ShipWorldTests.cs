@@ -18,7 +18,15 @@ public class ShipWorldTests
     {
         var root = ContentPaths.Root();
         var system = SystemDefinition.Load(Path.Combine(root, "systems", "sample.system.json"));
-        return new GameWorld(system, model => ModelLayout.Load(Path.Combine(root, model)), startTime: startTime);
+        return Open(new GameWorld(system, model => ModelLayout.Load(Path.Combine(root, model)), startTime: startTime));
+    }
+
+    /// <summary>The ship's airlock held open: these tests float and fall through the port (DoorTests works the doors).</summary>
+    private static GameWorld Open(GameWorld world)
+    {
+        world.SetDoor("ship", "Airlock.Ship.Outer", 1);
+        world.SetDoor("ship", "Airlock.Ship.Inner", 1);
+        return world;
     }
 
     private static void RunUntil(GameWorld world, double time, Action? eachTick = null)
@@ -120,7 +128,7 @@ public class ShipWorldTests
     {
         var root = ContentPaths.Root();
         var system = SystemDefinition.Load(Path.Combine(root, "systems", "sample.system.json"));
-        using var world = new GameWorld(system, model => ModelLayout.Load(Path.Combine(root, model)), seed: seed);
+        using var world = Open(new GameWorld(system, model => ModelLayout.Load(Path.Combine(root, model)), seed: seed));
         world.AddPlayer("p", new Vector3d(3.2, 1.5, 0), "ship"); // docked: weightless, beside the ladder
         var view = Vector3d.UnitX; // facing the rungs
         var rolled = Vector3d.UnitZ; // camera rolled so up is across the ladder

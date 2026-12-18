@@ -19,6 +19,7 @@ public sealed class GameWorld : IDisposable
     private readonly Dictionary<string, FrameSpace> _spaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entity> _entities = new(StringComparer.Ordinal);
     private readonly Queue<Crate> _crates = new();
+    private readonly Dictionary<(string Frame, string Airlock), (string? Door, double At)> _lastClosed = [];
     private readonly Random _random;
     private int _nextCrate;
 
@@ -38,7 +39,14 @@ public sealed class GameWorld : IDisposable
             }
 
             var layout = entry.Model is null ? ModelLayout.Empty : loadModel(entry.Model);
-            _spaces[id] = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders, layout.MeshColliders));
+            var space = new FrameSpace(system.Frames[id], layout, new FramePhysicsSpace(layout.Colliders, layout.MeshColliders));
+            foreach (var closed in layout.Doors)
+            {
+                var size = closed.HalfExtents * 2;
+                space.Doors.Add(new Door(space.Frame, closed, space.Physics.AddKinematicBox(closed.Centre, closed.Orientation, size)));
+            }
+
+            _spaces[id] = space;
         }
 
         var spawn = system.Spawn ?? throw new InvalidDataException("System has no spawn");
@@ -79,6 +87,9 @@ public sealed class GameWorld : IDisposable
     public double Time { get; private set; }
     public int MaxCrates { get; init; } = 40;
     public IEnumerable<Entity> Entities => _entities.Values;
+
+    /// <summary>Every frame's doors, all shut to begin with.</summary>
+    public IEnumerable<Door> Doors => _spaces.Values.SelectMany(s => s.Doors);
 
     /// <summary>
     /// Adds a player at the spawn point, or with its body centre at <paramref name="centre"/> in
@@ -275,7 +286,9 @@ public sealed class GameWorld : IDisposable
 
         foreach (var space in _spaces.Values)
         {
+            MoveDoors(space, dt);
             space.Physics.Step(dt);
+            SettleDoors(space);
         }
 
         Time += dt;
@@ -287,6 +300,142 @@ public sealed class GameWorld : IDisposable
             var (p, v, _) = space.Physics.GetState(player.Body);
             player.Felt = space.Field!.Evaluate(p, v);
         }
+    }
+
+    /// <summary>
+    /// Puts a door at <paramref name="open"/> (0 shut to 1 open) at once, heading that way, whatever its airlock says:
+    /// for setting a scene. Returns false for an unknown frame or door.
+    /// </summary>
+    public bool SetDoor(string frame, string id, double open)
+    {
+        if (!_spaces.TryGetValue(frame, out var space) || space.Doors.FirstOrDefault(d => d.Id == id) is not { } door)
+        {
+            return false;
+        }
+
+        door.Open = Math.Clamp(open, 0, 1);
+        door.Opening = door.Open > 0;
+        space.Physics.SetPosition(door.Body, door.CentreAt(door.Open));
+        return true;
+    }
+
+    /// <summary>Every door's opening, for snapshots.</summary>
+    public IReadOnlyList<DoorState> DoorStates() => Doors.Select(d => new DoorState(d.Id, d.Frame.Id, d.Open)).ToList();
+
+    /// <summary>
+    /// Sets each moving door's leaf sliding toward where it will be at the end of the step (the physics moves it there,
+    /// pushing what it meets). A closing door waits while anyone or anything stands in its doorway; a door that
+    /// shuts in an airlock starts the airlock's cycle.
+    /// </summary>
+    private void MoveDoors(FrameSpace space, double dt)
+    {
+        foreach (var door in space.Doors)
+        {
+            var target = DoorRules.Advance(door.Open, door.Opening, dt);
+            if (!door.Opening && target < door.Open && Obstructed(space, door))
+            {
+                target = door.Open;
+            }
+
+            space.Physics.SetVelocity(door.Body, (door.CentreAt(target) - door.CentreAt(door.Open)) / dt);
+            if (door.Open > 0 && target == 0 && door.Airlock is { } airlock)
+            {
+                _lastClosed[(space.Frame.Id, airlock)] = (door.Id, Time + dt);
+            }
+
+            door.Open = target;
+        }
+    }
+
+    /// <summary>Puts each door's leaf exactly where its opening says (no drift), at rest.</summary>
+    private static void SettleDoors(FrameSpace space)
+    {
+        foreach (var door in space.Doors)
+        {
+            space.Physics.SetPosition(door.Body, door.CentreAt(door.Open));
+            space.Physics.SetOrientation(door.Body, door.Closed.Orientation);
+            space.Physics.SetVelocity(door.Body, Vector3d.Zero);
+        }
+    }
+
+    /// <summary>Whether a player or crate in the door's frame stands in its doorway.</summary>
+    private bool Obstructed(FrameSpace space, Door door)
+    {
+        foreach (var e in _entities.Values)
+        {
+            if (!ReferenceEquals(e.Frame, space.Frame))
+            {
+                continue;
+            }
+
+            var (p, _, _) = space.Physics.GetState(e.Body);
+            var radius = e is Crate crate ? crate.Size.Length / 2 : Settings.Radius;
+            if (DoorRules.Obstructs(door.Closed, p, radius))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What interact would do at <paramref name="door"/> now.</summary>
+    private DoorAction ActionAt(FrameSpace space, Door door)
+    {
+        var othersShut = door.Airlock is null || space.Doors.All(d => ReferenceEquals(d, door) || d.Airlock != door.Airlock || d.Shut);
+        var (last, at) = door.Airlock is { } airlock && _lastClosed.TryGetValue((space.Frame.Id, airlock), out var closed) ? closed : (null, 0);
+        return DoorRules.Action(door.Opening, door.Open, othersShut, last, at, door.Id, Time);
+    }
+
+    /// <summary>The prompt for interact at <paramref name="door"/>.</summary>
+    private string DoorPrompt(FrameSpace space, Door door, DoorAction action)
+    {
+        var left = door.Airlock is { } airlock && _lastClosed.TryGetValue((space.Frame.Id, airlock), out var closed) ? closed.At + DoorRules.CycleTime - Time : 0;
+        return DoorRules.Prompt(action, door.Airlock is not null, left);
+    }
+
+    /// <summary>
+    /// The door whose doorway the player looks into nearest, within reach and not behind a wall: in any walkable frame
+    /// (a docked ship's airlock, seen from the station), with the space it is in.
+    /// </summary>
+    private (Door Door, FrameSpace Space)? DoorInView(Player player, FrameSpace space, Vector3d eye, Vector3d view)
+    {
+        (Door, FrameSpace)? best = null;
+        var nearest = double.MaxValue;
+        foreach (var other in _spaces.Values)
+        {
+            if (other.Doors.Count == 0)
+            {
+                continue;
+            }
+
+            var (o, d) = (eye, view);
+            if (!ReferenceEquals(other, space))
+            {
+                o = other.Kinematics.FromRoot(space.Kinematics.ToRoot(new KinematicState(eye, Vector3d.Zero))).Position;
+                d = FrameTree.Rotation(space.Kinematics, other.Kinematics).Rotate(view);
+            }
+
+            foreach (var door in other.Doors)
+            {
+                if (DoorRules.RayHit(door.Closed, o, d, DoorRules.Reach) is not { } t || t >= nearest)
+                {
+                    continue;
+                }
+
+                // Not through a wall: nothing solid well before the doorway (the leaf itself is at it).
+                var ignore = ReferenceEquals(other, space) ? new[] { player.Body } : [];
+                if (t > 0.05 && other.Physics.RayCast(o, d, t - 0.05, ignore) is not null)
+                {
+                    continue;
+                }
+
+                best = (door, other);
+                nearest = t;
+            }
+        }
+
+        return best;
     }
 
     public IReadOnlyList<EntityState> Snapshot()
@@ -461,7 +610,9 @@ public sealed class GameWorld : IDisposable
         // else grab the ladder.
         var crateInView = player.Carrying is null && player.Mode != CharacterMode.Climbing ? CrateInView(space, eye, view) : null;
         var seatInView = player.Carrying is null && player.Mode != CharacterMode.Climbing && crateInView is null ? SeatInView(player, space, eye, view) : null;
-        if (crateInView is not null || seatInView is not null)
+        var doorInView = player.Carrying is null && crateInView is null && seatInView is null ? DoorInView(player, space, eye, view) : null;
+        var doorAction = doorInView is { } seen ? ActionAt(seen.Space, seen.Door) : (DoorAction?)null;
+        if (crateInView is not null || seatInView is not null || doorInView is not null)
         {
             canGrab = false;
         }
@@ -483,6 +634,16 @@ public sealed class GameWorld : IDisposable
         {
             SitDown(player, space, seat);
             return;
+        }
+        else if (input.Interact && doorInView is { } worked)
+        {
+            if (doorAction is DoorAction.Open or DoorAction.Close)
+            {
+                worked.Door.Opening = doorAction == DoorAction.Open;
+                doorAction = ActionAt(worked.Space, worked.Door);
+            }
+
+            input = input with { Interact = false };
         }
 
         if (player.Carrying is not null)
@@ -565,6 +726,7 @@ public sealed class GameWorld : IDisposable
             : player.Mode == CharacterMode.Climbing ? "Let go of ladder"
             : crateInView is not null ? "Pick up crate"
             : seatInView is { } offered ? Seating.Prompt(offered.Name)
+            : doorInView is { } door ? DoorPrompt(door.Space, door.Door, doorAction!.Value)
             : canGrab ? "Climb ladder"
             : null;
 
@@ -788,6 +950,9 @@ public sealed class GameWorld : IDisposable
         public ReferenceFrame Frame { get; } = frame;
         public ModelLayout Layout { get; } = layout;
         public FramePhysicsSpace Physics { get; } = physics;
+
+        /// <summary>The frame's doors (its model's <c>-door</c> nodes).</summary>
+        public List<Door> Doors { get; } = [];
 
         /// <summary>Apparent gravity for this tick.</summary>
         public GravityField? Field { get; set; }

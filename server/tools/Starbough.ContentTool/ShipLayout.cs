@@ -27,8 +27,8 @@ public sealed record ShipParameters(
 
 /// <summary>
 /// Lays out a small torch ship: a cargo deck, a mid deck and a glazed top deck in a square hull, a ladder
-/// through hatches in the floors, an airlock tube on the axis below the cargo deck (its open end docks
-/// with the ring's hub port), static containers and loose crates in the hold, a flight deck with the pilot's seat,
+/// through hatches in the floors, an airlock tube on the axis below the cargo deck (a hatch in the cargo floor,
+/// an outer door near its aft end, which docks with the ring's hub port, and a ladder between), static containers and loose crates in the hold, a flight deck with the pilot's seat,
 /// crew seats, and a bounds box.
 /// </summary>
 public static class ShipLayout
@@ -77,6 +77,38 @@ public static class ShipLayout
             boxes.Add(Box($"Airlock{(side < 0 ? "W" : "E")}-col", "Hull", new Vector3(side * (port + Shell / 2), tubeY, 0), new Vector3(Shell, p.AirlockLength, 2 * (port + Shell))));
             boxes.Add(Box($"Airlock{(side < 0 ? "S" : "N")}-col", "Hull", new Vector3(0, tubeY, side * (port + Shell / 2)), new Vector3(2 * port, p.AirlockLength, Shell)));
         }
+
+        // The airlock's doors: a hatch in the cargo floor (sliding east into the floor slab, its top just under the
+        // floor's) and an outer door half a metre in from the port (sliding west through a slot into a housing on the
+        // tube's side). Doors slide along their local +X by their width (content/README.md).
+        var leaf = 2 * port + 0.2f; // overlapping the opening's edges by 10 cm
+        boxes.Add(Box("Airlock.Ship.Inner-door", "Door", new Vector3(0, p.CargoFloor - 0.07f, 0), new Vector3(leaf, 0.1f, leaf)));
+        var outerY = p.PortY + 0.5f;
+        boxes.Add(new BoxNode("Airlock.Ship.Outer-door", "Door", new Vector3(0, outerY, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI), new Vector3(leaf, 0.1f, leaf)));
+        var housingInner = port + Shell; // the tube wall's outer face
+        var housingOuter = 1.5f * leaf + 0.1f; // past the open leaf's far edge
+        boxes.Add(Box("AirlockHousing-col", "Hull", new Vector3(-(housingInner + housingOuter) / 2, outerY, 0), new Vector3(housingOuter - housingInner, 0.3f, 2 * (port + Shell))));
+
+        // A ladder up the tube's north wall, from the outer door to a metre above the cargo floor, so the airlock can
+        // be climbed out of under thrust. Its rails stop short of the hatch.
+        var tubeLadderBottom = outerY + 0.05f;
+        var tubeLadderTop = p.CargoFloor + 1.0f;
+        var railTop = p.CargoFloor - 0.15f;
+        var railZ = port - 0.08f;
+        foreach (var side in new[] { -1, 1 })
+        {
+            boxes.Add(Box($"AirlockLadderRail{(side < 0 ? "W" : "E")}", "Ladder", new Vector3(side * 0.3f, (tubeLadderBottom + railTop) / 2, railZ), new Vector3(0.06f, railTop - tubeLadderBottom, 0.06f)));
+        }
+
+        var tubeRung = 0;
+        for (var y = tubeLadderBottom + 0.3f; y < railTop; y += 0.35f)
+        {
+            boxes.Add(Box($"AirlockLadderRung.{tubeRung++:000}", "Ladder", new Vector3(0, y, railZ), new Vector3(0.6f, 0.04f, 0.04f)));
+        }
+
+        // Climb +Y; the rungs 0.4 m along local +X (here north) from the centre line.
+        boxes.Add(new BoxNode("AirlockTube-ladder", "Ladder", new Vector3(0, (tubeLadderBottom + tubeLadderTop) / 2, railZ - 0.4f),
+            BoxModel.Basis(Vector3.UnitZ, Vector3.UnitY, -Vector3.UnitX), new Vector3(1.2f, tubeLadderTop - tubeLadderBottom, 1.6f)));
 
         // Engines at the aft corners (visual only).
         foreach (var (sx, sz) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) })

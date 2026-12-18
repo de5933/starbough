@@ -103,6 +103,20 @@ public sealed class FramePhysicsSpace : IDisposable
     }
 
     /// <summary>
+    /// A box moved by script, not by forces (a sliding door): infinitely massive, it pushes what it meets and nothing
+    /// pushes it. Move it with <see cref="SetVelocity"/> and <see cref="SetPosition"/>.
+    /// </summary>
+    public BodyHandle AddKinematicBox(Vector3d position, Quaterniond orientation, Vector3d size)
+    {
+        var box = new Box((float)size.X, (float)size.Y, (float)size.Z);
+        var description = BodyDescription.CreateKinematic(
+            new RigidPose(ToFloat(position), ToFloat(orientation)),
+            new CollidableDescription(Simulation.Shapes.Add(box), ContinuousDetection.Passive),
+            new BodyActivityDescription(0.01f));
+        return Simulation.Bodies.Add(description);
+    }
+
+    /// <summary>
     /// An upright capsule that never sleeps, never tips (infinite inertia) and has no contact friction:
     /// the character controller drives its velocity directly.
     /// </summary>

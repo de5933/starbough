@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 14,
+  protocolVersion: 15,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -75,7 +75,8 @@ describe("parseServerMessage", () => {
       { id: "ship", position: [0, 0, 12.6], orientation: [0.7071, 0, 0, 0.7071] },
     ];
     const seated = { ...player, id: "player-2", mode: "seated", crouching: true, interaction: "Stand up" };
-    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, seated, crate] };
+    const doors = [{ id: "Airlock.Ship.Outer", frame: "ship", open: 0.25 }];
+    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, seated, crate], doors };
     expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
@@ -110,6 +111,13 @@ describe("parseServerMessage", () => {
     expect(parseServerMessage(JSON.stringify({ type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, entities: [] }))).toBeNull();
     const badFrame = { type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, frames: [{ id: "ship", position: [0, 0] }], entities: [] };
     expect(parseServerMessage(JSON.stringify(badFrame))).toBeNull();
+  });
+
+  it("rejects snapshots without doors (older servers) or with malformed ones", () => {
+    const base = { type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, frames: [], entities: [] };
+    expect(parseServerMessage(JSON.stringify(base))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...base, doors: [{ id: "d", frame: "ship" }] }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...base, doors: [] }))).not.toBeNull();
   });
 
   it("rejects snapshots without the time warp (older servers)", () => {

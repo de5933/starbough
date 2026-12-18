@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -127,6 +127,13 @@ export interface FramePose {
   orientation: Quat;
 }
 
+/** A sliding door (a `-door` node of its frame's model, named without the suffix): `open` runs 0 (shut) to 1. */
+export interface DoorState {
+  id: string;
+  frame: string;
+  open: number;
+}
+
 /**
  * `tick` counts real server ticks (at the hello's `tickRate`); `time` is world time, which runs `warp`
  * times faster. `warpRequested` is the warp players asked for (higher than `warp` when the server caps it to keep up).
@@ -139,6 +146,7 @@ export interface SnapshotMessage {
   warpRequested: number;
   frames: FramePose[];
   entities: EntityState[];
+  doors: DoorState[];
 }
 
 export interface PongMessage {
@@ -288,6 +296,12 @@ function parseFramePose(v: unknown): FramePose | null {
   return isString(id) && isVec3(position) && isQuat(orientation) ? { id, position, orientation } : null;
 }
 
+function parseDoor(v: unknown): DoorState | null {
+  if (!isObject(v)) return null;
+  const { id, frame, open } = v;
+  return isString(id) && isString(frame) && isNumber(open) ? { id, frame, open } : null;
+}
+
 function parseEntity(v: unknown): EntityState | null {
   if (!isObject(v)) return null;
   const { id, kind, frame, position, velocity, orientation } = v;
@@ -352,7 +366,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       if (!isNumber(data.warp) || !isNumber(data.warpRequested)) return null;
       const entities = data.entities.map(parseEntity);
       const frames = data.frames.map(parseFramePose);
-      if (entities.some((e) => e === null) || frames.some((f) => f === null)) return null;
+      const doors = parseAll(data.doors, parseDoor);
+      if (entities.some((e) => e === null) || frames.some((f) => f === null) || !doors) return null;
       return {
         type: "snapshot",
         tick: data.tick,
@@ -361,6 +376,7 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         warpRequested: data.warpRequested,
         frames: frames as FramePose[],
         entities: entities as EntityState[],
+        doors,
       };
     }
     case "pong":

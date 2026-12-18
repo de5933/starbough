@@ -17,7 +17,7 @@ public class ShipModelTests
     public void Ship_has_decks_a_ladder_crates_bounds_and_a_dock()
     {
         Assert.True(Ship.Colliders.Count > 20);
-        Assert.Single(Ship.Ladders);
+        Assert.Equal(["AirlockTube-ladder", "Shaft-ladder"], Ship.Ladders.Select(l => l.Name).Order());
         Assert.Equal(5, Ship.Markers.Count(m => m.Name.StartsWith(ModelLayout.CrateMarkerPrefix, StringComparison.Ordinal)));
         Assert.True(Ship.IsBounded);
         Assert.NotNull(Ship.FindMarker("Dock"));

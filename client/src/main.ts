@@ -232,6 +232,7 @@ engine.runRenderLoop(() => {
     world.effects.setSuns(lights);
     world.setSuns(lights);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), view, hello.player.height);
+    world.setDoors(sample.doors);
   } else {
     velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
     skyLabels.draw([], [], [0, 0, 0, 1], world.camera.fov);

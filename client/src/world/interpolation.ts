@@ -1,20 +1,24 @@
 import { lerp, normalize, slerp, type Vec3 } from "../math/vec";
-import type { EntityState, FramePose, SnapshotMessage } from "../net/protocol";
+import type { DoorState, EntityState, FramePose, SnapshotMessage } from "../net/protocol";
 
-/** The world at one render instant: server time, frame poses and entities. */
+/** The world at one render instant: server time, frame poses, entities and doors. */
 export interface WorldSample {
   time: number;
   frames: FramePose[];
   entities: EntityState[];
+  doors: DoorState[];
 }
 
-const EMPTY: WorldSample = { time: 0, frames: [], entities: [] };
+const EMPTY: WorldSample = { time: 0, frames: [], entities: [], doors: [] };
 
 export function interpolateFrame(a: FramePose, b: FramePose, t: number): FramePose {
   return { id: b.id, position: lerp(a.position, b.position, t), orientation: slerp(a.orientation, b.orientation, t) };
 }
 
-const whole = (s: SnapshotMessage): WorldSample => ({ time: s.time, frames: s.frames, entities: s.entities });
+const whole = (s: SnapshotMessage): WorldSample => ({ time: s.time, frames: s.frames, entities: s.entities, doors: s.doors });
+
+/** A door's key in a snapshot: its frame and id. */
+const doorKey = (d: DoorState): string => `${d.frame}/${d.id}`;
 
 /** Blends two states of one entity. Discrete fields come from the later state. */
 export function interpolateEntity(a: EntityState, b: EntityState, t: number): EntityState {
@@ -98,6 +102,7 @@ export class SnapshotBuffer {
     const t = (renderTime - this.clock(a)) / (this.clock(b) - this.clock(a));
     const previous = new Map(a.entities.map((e) => [e.id, e]));
     const previousFrames = new Map(a.frames.map((f) => [f.id, f]));
+    const previousDoors = new Map(a.doors.map((d) => [doorKey(d), d]));
     return {
       time: a.time + (b.time - a.time) * t,
       frames: b.frames.map((f) => {
@@ -107,6 +112,10 @@ export class SnapshotBuffer {
       entities: b.entities.map((e) => {
         const p = previous.get(e.id);
         return p ? interpolateEntity(p, e, t) : e;
+      }),
+      doors: b.doors.map((d) => {
+        const p = previousDoors.get(doorKey(d));
+        return p ? { ...d, open: p.open + (d.open - p.open) * t } : d;
       }),
     };
   }

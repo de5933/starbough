@@ -36,6 +36,7 @@ public static class GlbWriter
         ["HallFloor"] = new(0.38f, 0.42f, 0.46f, 1),
         ["Pad"] = new(0.48f, 0.48f, 0.46f, 1),
         ["Radiator"] = new(0.85f, 0.87f, 0.88f, 1),
+        ["Door"] = new(0.62f, 0.52f, 0.28f, 1), // sliding doors and hatches: a worn safety ochre
         // Materials whose names end in "Glow" glow (the client makes them emissive): lamp heads and beacons.
         ["LampGlow"] = new(1.0f, 0.95f, 0.85f, 1),
         ["BeaconGlow"] = new(1.0f, 0.2f, 0.15f, 1),
