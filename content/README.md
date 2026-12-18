@@ -20,7 +20,7 @@ Server and client read the same file; behaviour comes from node names.
 | empty node | Marker, e.g. `Spawn` (stand on its origin, up = local +Y, facing local −Z) |
 | empty node `Seat*` | A seat (`Seat.Pilot` for a ship's pilot's seat, `Seat.003` for others): its origin on the cushion, up = local +Y, the seated player facing local −Z. The chair itself is ordinary `-col` geometry; leave 0.3 m clear of the seat point behind and to the sides (the seated body), and room to stand 0.6 m in front. |
 | `Crate…` empty node | A loose 0.6 m, 20 kg cargo crate placed there when the world starts |
-| `Lamp…` empty node | A lamp (client only): a warm point light reaching 60 m, without shadows. A model with lamps gets no light at its frame's origin. The client keeps on only the nearest few lights in reach. |
+| `Lamp…` empty node | A lamp (client only): a warm point light reaching 60 m, without shadows. A model with lamps gets no light at its frame's origin. The client lights only the nearest few (three, plus the frame light that casts shadows) within reach. |
 
 A material whose name ends in `Glow` (e.g. `LampGlow`) is drawn lit from within, bright enough to bloom: lamp heads, beacons.
 

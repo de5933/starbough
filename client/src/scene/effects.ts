@@ -17,6 +17,9 @@ import { blackbodyColour } from "../world/blackbody";
 import type { Starlight } from "../world/sunlight";
 import { flareStrength } from "./lighting";
 
+/** Film grain strength, in Babylon's units (±intensity/255 of brightness at the midtones; its default is 30). */
+export const GRAIN_INTENSITY = 7;
+
 /** Distance at which the suns' discs are drawn: just inside the star sphere, so they draw in front of the stars. */
 export const SUN_DISTANCE = 1400;
 /**
@@ -104,7 +107,7 @@ interface StarView {
 
 /**
  * The post-processing and lens flares, switched on and off together (P): bloom on bright things only,
- * subtle chromatic aberration and vignette, and a disc and a lens flare for each star when nothing hides it.
+ * subtle chromatic aberration, vignette and film grain, and a disc and a lens flare for each star when nothing hides it.
  */
 export class Effects {
   private readonly pipeline: DefaultRenderingPipeline;
@@ -126,11 +129,19 @@ export class Effects {
     pipeline.bloomKernel = 96; // wide: a sun's glow spreads well past its disc
     pipeline.bloomScale = 0.5;
     pipeline.chromaticAberrationEnabled = true;
-    pipeline.chromaticAberration.aberrationAmount = 6;
-    pipeline.chromaticAberration.radialIntensity = 1; // none at the centre, growing towards the edges
+    // A hint of colour fringing at the edges of the view, none at the centre: enough to read as a lens, not a blur.
+    pipeline.chromaticAberration.aberrationAmount = 2.5;
+    pipeline.chromaticAberration.radialIntensity = 1.5;
     pipeline.imageProcessingEnabled = true;
     pipeline.imageProcessing.vignetteEnabled = true;
-    pipeline.imageProcessing.vignetteWeight = 1; // corners about 40% darker, edges a little less
+    // Corners about a quarter darker, fading in from well off the centre (stretch widens the bright middle).
+    pipeline.imageProcessing.vignetteWeight = 0.6;
+    pipeline.imageProcessing.vignetteStretch = 0.3;
+    // Fine film grain, strongest in the midtones and changing every frame: flat surfaces read as having texture,
+    // and smooth gradients (the fill on a bare wall) stop banding.
+    pipeline.grainEnabled = true;
+    pipeline.grain.intensity = GRAIN_INTENSITY;
+    pipeline.grain.animated = true;
     this.pipeline = pipeline;
 
     this.sprites = {

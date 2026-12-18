@@ -38,7 +38,7 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | Left mouse | Throw the crate you're holding, along your view. The throw has a fixed impulse (60 N·s), so a 20 kg cargo crate leaves at 3 m/s and a light one at up to 10 m/s. Momentum is conserved: floating, you drift back the other way. |
 | G | Drop a crate. On the ring it lands antispinward of the point straight "down" (Coriolis). |
 | V | First person, or back out to the last zoom |
-| P | Graphical effects on / off: bloom, chromatic aberration, vignette and the suns' lens flares |
+| P | Graphical effects on / off: bloom, chromatic aberration, vignette, film grain and the suns' lens flares |
 | ; | Labels on planets, moons and stars on / off (white text below each, or across one that fills the view) |
 | O | Orbit lines on / off (faint blue circles about each body's parent) |
 | Tab | World and fast travel menu: pick another star system to load (you start at its spawn), or teleport to one of the current system's fast travel points; **Controls** at the bottom lists the keys. Click an entry, or use ↑ / ↓ (or 1–9) and Enter; Tab or Esc closes it. The mouse is released while it's open and recaptured when you pick something |

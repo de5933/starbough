@@ -100,7 +100,7 @@ export class Controls {
   crouch = false;
   /** The flashlight (H toggles it). */
   flashlight = false;
-  /** Graphical effects (bloom, chromatic aberration, vignette, lens flare) on or off (P). */
+  /** Graphical effects (bloom, chromatic aberration, vignette, film grain, lens flare) on or off (P). */
   effects = true;
   private paused = false;
 
