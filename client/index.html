@@ -25,6 +25,7 @@
         font: 15px/1.4 ui-monospace, monospace; color: #dfe8f0; background: rgba(0, 0, 0, 0.45); border-radius: 4px;
         white-space: pre; pointer-events: none; display: none;
       }
+      #autopilot { left: 12px; bottom: 12px; font-size: 13px; color: #dfe8f0; display: none; }
       #velocity, #labels { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       #menu {
         top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; max-height: 80vh; overflow-y: auto;
@@ -53,6 +54,7 @@
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="notice"></div>
+    <div id="autopilot" class="panel"></div>
     <div id="menu" class="panel"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

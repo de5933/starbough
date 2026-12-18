@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -26,6 +26,26 @@ export interface FrameInfo {
   angularVelocity: Vec3;
   model: string | null;
   body?: BodyInfo;
+  /** A ship that flies itself between these stations, ordered from its pilot's seat. */
+  autopilot?: StationInfo[];
+}
+
+/** A station a self-flying ship serves: its frame and the name the pilot sees. */
+export interface StationInfo {
+  frame: string;
+  name: string;
+}
+
+/**
+ * A self-flying ship's autopilot: `phase` (docked, undocking, waiting, turning, burning, coasting, approaching,
+ * docking), the `station` it is docked at or bound for, and in flight when the phase ends and when it docks (world time).
+ */
+export interface AutopilotState {
+  frame: string;
+  phase: string;
+  station: string;
+  phaseEnds?: number;
+  arrival?: number;
 }
 
 export interface PlayerInfo {
@@ -108,6 +128,8 @@ export interface EntityState {
   facing?: Vec3;
   /** Where the player looks (unit), in the axes of `frame`: the avatar's head turns to it. */
   look?: Vec3;
+  /** In a self-flying ship's pilot's seat: the ship's frame. */
+  piloting?: string;
   // Crates
   size?: Vec3;
   /** Where the crate would have landed without Coriolis, and the surface normal there. */
@@ -147,6 +169,7 @@ export interface SnapshotMessage {
   frames: FramePose[];
   entities: EntityState[];
   doors: DoorState[];
+  autopilots: AutopilotState[];
 }
 
 export interface PongMessage {
@@ -213,7 +236,13 @@ export interface TravelMessage {
   point: string;
 }
 
-export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage | JoinWorldMessage | TravelMessage;
+/** From a self-flying ship's pilot's seat: fly to `station` (a frame id among the ship's stations). */
+export interface SetCourseMessage {
+  type: "setCourse";
+  station: string;
+}
+
+export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage | JoinWorldMessage | TravelMessage | SetCourseMessage;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -256,7 +285,24 @@ function parseFrame(v: unknown): FrameInfo | null {
     if (!body) return null;
     frame.body = body;
   }
+  if (v.autopilot !== undefined && v.autopilot !== null) {
+    const stations = parseAll(v.autopilot, parseStation);
+    if (!stations) return null;
+    frame.autopilot = stations;
+  }
   return frame;
+}
+
+function parseStation(v: unknown): StationInfo | null {
+  return isObject(v) && isString(v.frame) && isString(v.name) ? { frame: v.frame, name: v.name } : null;
+}
+
+function parseAutopilot(v: unknown): AutopilotState | null {
+  if (!isObject(v) || !isString(v.frame) || !isString(v.phase) || !isString(v.station)) return null;
+  const state: AutopilotState = { frame: v.frame, phase: v.phase, station: v.station };
+  if (isNumber(v.phaseEnds)) state.phaseEnds = v.phaseEnds;
+  if (isNumber(v.arrival)) state.arrival = v.arrival;
+  return state;
 }
 
 function parseWorldInfo(v: unknown): WorldInfo | null {
@@ -322,6 +368,7 @@ function parseEntity(v: unknown): EntityState | null {
   }
   if (isVec3(v.facing)) entity.facing = v.facing;
   if (isVec3(v.look)) entity.look = v.look;
+  if (isString(v.piloting)) entity.piloting = v.piloting;
   if (isVec3(v.size)) entity.size = v.size;
   if (isVec3(v.plumb)) entity.plumb = v.plumb;
   if (isVec3(v.plumbNormal)) entity.plumbNormal = v.plumbNormal;
@@ -367,7 +414,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       const entities = data.entities.map(parseEntity);
       const frames = data.frames.map(parseFramePose);
       const doors = parseAll(data.doors, parseDoor);
-      if (entities.some((e) => e === null) || frames.some((f) => f === null) || !doors) return null;
+      const autopilots = parseAll(data.autopilots, parseAutopilot);
+      if (entities.some((e) => e === null) || frames.some((f) => f === null) || !doors || !autopilots) return null;
       return {
         type: "snapshot",
         tick: data.tick,
@@ -377,6 +425,7 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         frames: frames as FramePose[],
         entities: entities as EntityState[],
         doors,
+        autopilots,
       };
     }
     case "pong":

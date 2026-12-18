@@ -1,5 +1,5 @@
 import { lerp, normalize, slerp, type Vec3 } from "../math/vec";
-import type { DoorState, EntityState, FramePose, SnapshotMessage } from "../net/protocol";
+import type { AutopilotState, DoorState, EntityState, FramePose, SnapshotMessage } from "../net/protocol";
 
 /** The world at one render instant: server time, frame poses, entities and doors. */
 export interface WorldSample {
@@ -7,15 +7,17 @@ export interface WorldSample {
   frames: FramePose[];
   entities: EntityState[];
   doors: DoorState[];
+  /** Self-flying ships' autopilots, from the later snapshot. */
+  autopilots: AutopilotState[];
 }
 
-const EMPTY: WorldSample = { time: 0, frames: [], entities: [], doors: [] };
+const EMPTY: WorldSample = { time: 0, frames: [], entities: [], doors: [], autopilots: [] };
 
 export function interpolateFrame(a: FramePose, b: FramePose, t: number): FramePose {
   return { id: b.id, position: lerp(a.position, b.position, t), orientation: slerp(a.orientation, b.orientation, t) };
 }
 
-const whole = (s: SnapshotMessage): WorldSample => ({ time: s.time, frames: s.frames, entities: s.entities, doors: s.doors });
+const whole = (s: SnapshotMessage): WorldSample => ({ time: s.time, frames: s.frames, entities: s.entities, doors: s.doors, autopilots: s.autopilots });
 
 /** A door's key in a snapshot: its frame and id. */
 const doorKey = (d: DoorState): string => `${d.frame}/${d.id}`;
@@ -113,6 +115,7 @@ export class SnapshotBuffer {
         const p = previous.get(e.id);
         return p ? interpolateEntity(p, e, t) : e;
       }),
+      autopilots: b.autopilots,
       doors: b.doors.map((d) => {
         const p = previousDoors.get(doorKey(d));
         return p ? { ...d, open: p.open + (d.open - p.open) * t } : d;

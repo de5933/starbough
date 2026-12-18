@@ -25,7 +25,19 @@ public sealed record FrameEntry(
     MotionEntry? Motion = null,
     BodyEntry? Body = null,
     OrbitEntry? Orbit = null,
-    bool TidallyLocked = false);
+    bool TidallyLocked = false,
+    AutopilotEntry? Autopilot = null);
+
+/// <summary>
+/// A ship that flies itself between <c>stations</c> by Hohmann transfer (see <see cref="AutopilotMotion"/>), ordered from
+/// its pilot's seat. Its parent is the station it starts docked at, its <c>position</c> and <c>orientation</c> its pose
+/// docked (the same at every station). Every station is a non-spinning frame on a circular orbit about one body, all in
+/// one plane. <c>thrust</c> is its main engine's acceleration (m/s², along its +Y).
+/// </summary>
+public sealed record AutopilotEntry(IReadOnlyList<DestinationEntry> Stations, double? Thrust = null);
+
+/// <summary>A station an autopilot serves: its <c>frame</c> and the <c>name</c> the pilot sees.</summary>
+public sealed record DestinationEntry(string Frame, string Name);
 
 /// <summary>
 /// Puts the frame on a Kepler orbit (see <see cref="KeplerMotion"/>) about its parent's origin, through its
@@ -119,7 +131,8 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
         var pending = file.Frames.ToList();
         while (pending.Count > 0)
         {
-            var ready = pending.FirstOrDefault(f => f.Parent is null || frames.ContainsKey(f.Parent))
+            var ready = pending.FirstOrDefault(f => (f.Parent is null || frames.ContainsKey(f.Parent))
+                    && (f.Autopilot?.Stations ?? []).All(d => d.Frame is not null && frames.ContainsKey(d.Frame)))
                 ?? throw new InvalidDataException($"Unresolvable parent for frame(s): {string.Join(", ", pending.Select(f => f.Id))}");
             pending.Remove(ready);
 
@@ -141,7 +154,7 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
                 throw new InvalidDataException($"Second root frame '{ready.Id}'");
             }
 
-            var frame = new ReferenceFrame(ready.Id, parent, Motion(ready, parent), ready.Gravity?.Select(Source).ToList());
+            var frame = new ReferenceFrame(ready.Id, parent, ready.Autopilot is { } autopilot ? Autopilot(ready, autopilot, parent, frames) : Motion(ready, parent), ready.Gravity?.Select(Source).ToList());
             frames[ready.Id] = frame;
             root ??= frame;
         }
@@ -227,6 +240,31 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
         }
 
         return points;
+    }
+
+    private static AutopilotMotion Autopilot(FrameEntry e, AutopilotEntry autopilot, ReferenceFrame? parent, IReadOnlyDictionary<string, ReferenceFrame> frames)
+    {
+        if (e.Motion is not null || e.Orbit is not null || e.Velocity is not null || e.Acceleration is not null || e.AngularVelocity is not null)
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': an autopilot sets the motion; give only the docked position and orientation");
+        }
+
+        if (parent?.Motion is not KeplerMotion orbit || (autopilot.Stations ?? []).Count < 2 || autopilot.Thrust is <= 0 or double.NaN or double.PositiveInfinity
+            || autopilot.Stations!.Any(d => string.IsNullOrWhiteSpace(d.Name)))
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': an autopilot needs a parent on an orbit, two or more named stations and a positive thrust");
+        }
+
+        var orientation = e.Orientation is { Length: 4 } q ? new Quaterniond(q[0], q[1], q[2], q[3]).Normalized() : Quaterniond.Identity;
+        var settings = new AutopilotSettings(Vec(e.Position), orientation) { Thrust = autopilot.Thrust ?? 4.9 };
+        try
+        {
+            return new AutopilotMotion(parent, autopilot.Stations.Select(d => frames[d.Frame]).ToList(), orbit.Gm, settings);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': {ex.Message}", ex);
+        }
     }
 
     private static FrameMotion Motion(FrameEntry e, ReferenceFrame? parent)

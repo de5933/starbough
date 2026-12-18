@@ -127,6 +127,9 @@ public static class WebSocketEndpoint
                 case TravelMessage travel when MessageMapping.Id(travel.Point) is { } point:
                     simulation.Enqueue(() => session.World?.World.Teleport(session.PlayerId, point));
                     break;
+                case SetCourseMessage course when MessageMapping.Id(course.Station) is { } station:
+                    simulation.Enqueue(() => session.World?.World.SetCourse(session.PlayerId, station));
+                    break;
             }
         }
     }
@@ -145,7 +148,8 @@ public static class WebSocketEndpoint
                     f.Parent?.Id,
                     MessageMapping.Wire(f.SampleMotion(0).AngularVelocity),
                     entry?.Model,
-                    entry?.Body is { } body ? MessageMapping.ToMessage(body) : null);
+                    entry?.Body is { } body ? MessageMapping.ToMessage(body) : null,
+                    entry?.Autopilot?.Stations.Select(d => new StationInfo(d.Frame, d.Name)).ToList());
             })
             .ToList();
         var s = world.Settings;

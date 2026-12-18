@@ -93,8 +93,13 @@ public sealed record EntityState(
     CrateView? Crate);
 
 /// <summary><see cref="Height"/> and <see cref="EyeOffset"/> (eye above body centre) change when crouching.
-/// <see cref="Facing"/> is the body's heading and <see cref="Look"/> where the player looks (frame axes).</summary>
-public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset, TeleportView? Teleport, Vector3d Facing, Vector3d Look);
+/// <see cref="Facing"/> is the body's heading and <see cref="Look"/> where the player looks (frame axes).
+
+/// <see cref="Piloting"/> names the ship whose autopilot the player commands from its pilot's seat, if any.</summary>
+public sealed record PlayerView(Vector3d Up, CharacterMode Mode, bool Grounded, string? Interaction, ApparentGravity Gravity, bool Crouching, double Height, double EyeOffset, TeleportView? Teleport, Vector3d Facing, Vector3d Look, string? Piloting = null);
+
+/// <summary>A self-flying ship's autopilot (see <see cref="AutopilotMotion"/>) at one instant.</summary>
+public sealed record AutopilotState(string Frame, FlightStatus Status);
 
 /// <summary>The player's <see cref="Seq"/>th teleport, which left it looking along <see cref="Facing"/> (its frame's axes).</summary>
 public sealed record TeleportView(int Seq, Vector3d Facing);

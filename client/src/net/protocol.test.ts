@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 15,
+  protocolVersion: 16,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -19,6 +19,7 @@ const hello = {
       { id: "system", parent: null, angularVelocity: [0, 0, 0], model: null },
       { id: "sun", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 6.957e8, luminosity: 3.828e26, temperature: 5772, name: "Sun" } },
       { id: "moon", parent: "system", angularVelocity: [0, 0, 0], model: null, body: { radius: 1.7e6 } },
+      { id: "ship", parent: "system", angularVelocity: [0, 0, 0], model: "models/ship.glb", autopilot: [{ frame: "a", name: "Station A" }, { frame: "b", name: "Station B" }] },
       { id: "ring", parent: "system", angularVelocity: [0, 0, 0.31321], model: "models/ring.glb" },
     ],
   },
@@ -74,9 +75,13 @@ describe("parseServerMessage", () => {
       { id: "system", position: [0, 0, 0], orientation: [0, 0, 0, 1] },
       { id: "ship", position: [0, 0, 12.6], orientation: [0.7071, 0, 0, 0.7071] },
     ];
-    const seated = { ...player, id: "player-2", mode: "seated", crouching: true, interaction: "Stand up" };
+    const seated = { ...player, id: "player-2", mode: "seated", crouching: true, interaction: "Stand up", piloting: "ship" };
     const doors = [{ id: "Airlock.Ship.Outer", frame: "ship", open: 0.25 }];
-    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, seated, crate], doors };
+    const autopilots = [
+      { frame: "ship", phase: "coasting", station: "high-station", phaseEnds: 1800, arrival: 2100 },
+      { frame: "tug", phase: "docked", station: "low-station" },
+    ];
+    const snapshot = { type: "snapshot", tick: 120, time: 20, warp: 10, warpRequested: 20, frames, entities: [player, seated, crate], doors, autopilots };
     expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
@@ -114,10 +119,11 @@ describe("parseServerMessage", () => {
   });
 
   it("rejects snapshots without doors (older servers) or with malformed ones", () => {
-    const base = { type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, frames: [], entities: [] };
+    const base = { type: "snapshot", tick: 1, time: 2, warp: 1, warpRequested: 1, frames: [], entities: [], autopilots: [] };
     expect(parseServerMessage(JSON.stringify(base))).toBeNull();
     expect(parseServerMessage(JSON.stringify({ ...base, doors: [{ id: "d", frame: "ship" }] }))).toBeNull();
     expect(parseServerMessage(JSON.stringify({ ...base, doors: [] }))).not.toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...base, doors: [], autopilots: undefined }))).toBeNull();
   });
 
   it("rejects snapshots without the time warp (older servers)", () => {

@@ -42,6 +42,7 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | ; | Labels on planets, moons and stars on / off (white text below each, or across one that fills the view) |
 | O | Orbit lines on / off (faint blue circles about each body's parent) |
 | Tab | World and fast travel menu: pick another star system to load (you start at its spawn), or teleport to one of the current system's fast travel points; **Controls** at the bottom lists the keys. Click an entry, or use ↑ / ↓ (or 1–9) and Enter; Tab or Esc closes it. The mouse is released while it's open and recaptured when you pick something |
+| 1–9 | In a self-flying ship's pilot's seat (the Orbital Sandbox world): fly to that station. The panel at the bottom left lists the stations and says what the autopilot is doing and when it docks |
 | , / . | Time warp slower / faster: 1×, 2×, 5×, 10×, 20×, 50×, 100×. It is world-wide (any player changes it for everyone); the server runs more fixed-size physics steps per tick and caps the warp if it can't keep up |
 
 Ctrl+W and similar browser shortcuts normally go to the browser, not the page. Two safeguards:

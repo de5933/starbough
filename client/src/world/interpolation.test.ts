@@ -20,6 +20,7 @@ const snap = (time: number, x: number, warp = 1): SnapshotMessage => ({
   frames: [{ id: "ship", position: [0, 0, 10 * x], orientation: [0, 0, 0, 1] }],
   entities: [entity(x)],
   doors: [{ id: "Airlock.Ship.Outer", frame: "ship", open: Math.min(1, x / 10) }],
+  autopilots: [],
 });
 
 describe("SnapshotBuffer", () => {

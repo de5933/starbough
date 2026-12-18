@@ -319,6 +319,29 @@ public sealed class GameWorld : IDisposable
         return true;
     }
 
+    /// <summary>The self-flying ship the player commands from its pilot's seat, with its autopilot, or null.</summary>
+    private static (string Frame, AutopilotMotion Motion)? Autopilot(Player player) =>
+        player is { Mode: CharacterMode.Seated, Seat: { } seat } && seat.Name.StartsWith(ModelLayout.PilotSeatPrefix, StringComparison.Ordinal)
+            && player.Frame.Motion is AutopilotMotion motion ? (player.Frame.Id, motion) : null;
+
+    /// <summary>
+    /// Orders the ship whose pilot's seat the player sits in to fly to <paramref name="station"/> (see
+    /// <see cref="AutopilotMotion.SetCourse"/>). Returns why not, or null when it is under way.
+    /// </summary>
+    public string? SetCourse(string playerId, string station)
+    {
+        if (!_entities.TryGetValue(playerId, out var e) || e is not Player player)
+        {
+            return "No such player";
+        }
+
+        return Autopilot(player) is { } ship ? ship.Motion.SetCourse(station, Time) : "Sit in a ship's pilot's seat to set a course";
+    }
+
+    /// <summary>Every self-flying ship's autopilot, now.</summary>
+    public IReadOnlyList<AutopilotState> Autopilots() =>
+        System.Frames.Frames.Where(f => f.Motion is AutopilotMotion).Select(f => new AutopilotState(f.Id, ((AutopilotMotion)f.Motion).Status(Time))).ToList();
+
     /// <summary>Every door's opening, for snapshots.</summary>
     public IReadOnlyList<DoorState> DoorStates() => Doors.Select(d => new DoorState(d.Id, d.Frame.Id, d.Open)).ToList();
 
@@ -445,7 +468,7 @@ public sealed class GameWorld : IDisposable
         {
             var (p, v, q) = _spaces[e.Frame.Id].Physics.GetState(e.Body);
             states.Add(new EntityState(e.Id, e.Kind, e.Frame.Id, p, v, q,
-                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching), pl.LastTeleport, pl.Facing, pl.Look) : null,
+                e is Player pl ? new PlayerView(pl.Up, pl.Mode, pl.Grounded, pl.Interaction, pl.Felt, pl.Crouching, Settings.HeightFor(pl.Crouching), Settings.EyeOffsetFor(pl.Crouching), pl.LastTeleport, pl.Facing, pl.Look, Autopilot(pl)?.Frame) : null,
                 e is Crate c ? new CrateView(c.Size, c.Plumb) : null));
         }
 

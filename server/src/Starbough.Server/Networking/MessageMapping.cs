@@ -33,7 +33,15 @@ public static class MessageMapping
         PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null,
         Teleport: e.Player?.Teleport is { } t ? new TeleportMessage(t.Seq, Wire(t.Facing)) : null,
         Facing: e.Player is { } heading ? Wire(heading.Facing) : null,
-        Look: e.Player is { } looking ? Wire(looking.Look) : null);
+        Look: e.Player is { } looking ? Wire(looking.Look) : null,
+        Piloting: e.Player?.Piloting);
+
+    public static AutopilotMessage ToMessage(AutopilotState a) => new(
+        a.Frame,
+        a.Status.Phase.ToString().ToLowerInvariant(),
+        a.Status.Station,
+        double.IsFinite(a.Status.PhaseEnds) ? a.Status.PhaseEnds : null,
+        double.IsFinite(a.Status.Arrival) ? a.Status.Arrival : null);
 
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));

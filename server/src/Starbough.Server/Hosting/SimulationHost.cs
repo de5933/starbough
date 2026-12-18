@@ -123,7 +123,8 @@ public sealed class SimulationHost : BackgroundService
                         var entities = w.World.Snapshot().Select(MessageMapping.ToMessage).ToList();
                         // Queued, never awaited: a client that stops reading must not stall the tick (ClientConnection).
                         var doors = w.World.DoorStates().Select(d => new DoorMessage(d.Id, d.Frame, d.Open)).ToList();
-                        _connections.Broadcast(new SnapshotMessage(Clock.Tick, w.World.Time, w.Warp.Effective, w.Warp.Requested, frames, entities, doors), id);
+                        var autopilots = w.World.Autopilots().Select(MessageMapping.ToMessage).ToList();
+                        _connections.Broadcast(new SnapshotMessage(Clock.Tick, w.World.Time, w.Warp.Effective, w.Warp.Requested, frames, entities, doors, autopilots), id);
                     }
                 }
             }

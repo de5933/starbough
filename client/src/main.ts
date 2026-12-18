@@ -8,6 +8,7 @@ import { AxisGizmo } from "./scene/axes";
 import { SkyLabels, type LabelTarget } from "./scene/labels";
 import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
+import { autopilotPanel, pickStation } from "./ui/autopilot";
 import { Notice, rcsNotice, warpAtLimit, warpNotice } from "./ui/notices";
 import { WorldMenu } from "./ui/worldMenu";
 import { bodiesUnderfoot, bodyImpostors } from "./world/bodies";
@@ -21,6 +22,7 @@ const canvas = document.getElementById("view") as HTMLCanvasElement;
 const status = document.getElementById("status") as HTMLDivElement;
 const notice = new Notice(document.getElementById("notice") as HTMLDivElement);
 const prompt = document.getElementById("prompt") as HTMLDivElement;
+const autopilot = document.getElementById("autopilot") as HTMLDivElement;
 const axes = new AxisGizmo(document.getElementById("axes") as HTMLCanvasElement);
 const velocityMarkers = new VelocityMarkers(document.getElementById("velocity") as HTMLCanvasElement);
 const skyLabels = new SkyLabels(document.getElementById("labels") as HTMLCanvasElement);
@@ -38,6 +40,18 @@ let startedAt = false;
 const menu = new WorldMenu(document.getElementById("menu") as HTMLDivElement, canvas, {
   send: (message) => connection.send(message),
   onOpenChange: (open) => controls.setPaused(open),
+});
+
+// In a self-flying ship's pilot's seat, the number keys set its course (see ui/autopilot.ts).
+window.addEventListener("keydown", (e) => {
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  if (!digit || menu.isOpen || !hello) return;
+  const self = snapshots.latest?.entities.find((entity) => entity.id === hello!.playerId);
+  const ship = self?.piloting;
+  const stations = ship ? hello.system.frames.find((f) => f.id === ship)?.autopilot : undefined;
+  if (!ship || !stations) return;
+  const station = pickStation(stations, snapshots.latest?.autopilots.find((a) => a.frame === ship), Number(digit[1]));
+  if (station) connection.send({ type: "setCourse", station });
 });
 
 let state: ConnectionState = "connecting";
@@ -233,7 +247,11 @@ engine.runRenderLoop(() => {
     world.setSuns(lights);
     world.sync(entities, hello.playerId, thirdPerson, headingOf(view, up), view, hello.player.height);
     world.setDoors(sample.doors);
+    const stations = self.piloting ? hello.system.frames.find((f) => f.id === self.piloting)?.autopilot : undefined;
+    autopilot.style.display = stations ? "block" : "none";
+    if (stations) autopilot.textContent = autopilotPanel(stations, sample.autopilots.find((a) => a.frame === self.piloting), sample.time);
   } else {
+    autopilot.style.display = "none";
     velocityMarkers.draw(null, [0, 0, 0, 1], world.camera.fov);
     skyLabels.draw([], [], [0, 0, 0, 1], world.camera.fov);
   }

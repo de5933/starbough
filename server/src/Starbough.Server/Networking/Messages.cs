@@ -39,8 +39,14 @@ public sealed record TravelPointInfo(string Id, string Name, string Frame);
 /// <summary>Frames of the loaded system. <see cref="FrameInfo.AngularVelocity"/> is relative to the parent, in its axes.</summary>
 public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
 
-/// <summary><see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.</summary>
-public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model, BodyInfo? Body = null);
+/// <summary>
+/// <see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.
+/// <see cref="Autopilot"/>, when present, makes the frame a ship that flies itself between those stations, ordered from its pilot's seat.
+/// </summary>
+public sealed record FrameInfo(string Id, string? Parent, double[] AngularVelocity, string? Model, BodyInfo? Body = null, IReadOnlyList<StationInfo>? Autopilot = null);
+
+/// <summary>A station a self-flying ship serves: its frame and the name the pilot sees.</summary>
+public sealed record StationInfo(string Frame, string Name);
 
 /// <summary>
 /// A spherical body: radius (m), its display name, for a light source luminosity (W) and effective temperature (K, its
@@ -64,7 +70,15 @@ public sealed record SnapshotMessage(
     int WarpRequested,
     IReadOnlyList<FramePoseMessage> Frames,
     IReadOnlyList<EntityMessage> Entities,
-    IReadOnlyList<DoorMessage> Doors) : ServerMessage;
+    IReadOnlyList<DoorMessage> Doors,
+    IReadOnlyList<AutopilotMessage> Autopilots) : ServerMessage;
+
+/// <summary>
+/// A self-flying ship's autopilot: its <see cref="Phase"/> (docked, undocking, waiting, turning, burning, coasting,
+/// approaching, docking), the <see cref="Station"/> it is docked at or bound for, and in flight when the phase ends and
+/// when it will dock (world time, s).
+/// </summary>
+public sealed record AutopilotMessage(string Frame, string Phase, string Station, double? PhaseEnds = null, double? Arrival = null);
 
 /// <summary>A sliding door (a <c>-door</c> node, named without the suffix, in its frame's model): 0 shut to 1 open.</summary>
 public sealed record DoorMessage(string Id, string Frame, double Open);
@@ -79,6 +93,7 @@ public sealed record FramePoseMessage(string Id, double[] Position, double[] Ori
 /// Players also carry <see cref="Facing"/>, the body's heading (unit, perpendicular to up; seated, the seat's way), and
 /// <see cref="Look"/>, where they look (unit), both in the frame's axes: other clients turn the avatar and its head by them.
 /// A player whose view the server has set (fast travel, sitting down) carries <see cref="Teleport"/> from then on: how many times, and the facing it set last.
+/// A player in a self-flying ship's pilot's seat carries <see cref="Piloting"/>, the ship's frame.
 /// </summary>
 public sealed record EntityMessage(
     string Id,
@@ -100,7 +115,8 @@ public sealed record EntityMessage(
     double[]? PlumbNormal = null,
     TeleportMessage? Teleport = null,
     double[]? Facing = null,
-    double[]? Look = null);
+    double[]? Look = null,
+    string? Piloting = null);
 
 /// <summary>
 /// A player's latest fast travel: the <see cref="Seq"/>th (1, 2, …) teleport since it joined the world, which left it
@@ -124,6 +140,7 @@ public sealed record PongMessage(double ClientTime, double ServerTime) : ServerM
 [JsonDerivedType(typeof(TimeWarpMessage), "timeWarp")]
 [JsonDerivedType(typeof(JoinWorldMessage), "joinWorld")]
 [JsonDerivedType(typeof(TravelMessage), "travel")]
+[JsonDerivedType(typeof(SetCourseMessage), "setCourse")]
 public abstract record ClientMessage;
 
 public sealed record PingMessage(double ClientTime) : ClientMessage;
@@ -168,9 +185,12 @@ public sealed record JoinWorldMessage(string World) : ClientMessage;
 /// <summary>Fast travel to the travel point <c>point</c> in the player's current world. Unknown ids are ignored.</summary>
 public sealed record TravelMessage(string Point) : ClientMessage;
 
+/// <summary>From the pilot's seat of a self-flying ship: fly to <c>station</c> (a frame id among the ship's stations). Ignored otherwise.</summary>
+public sealed record SetCourseMessage(string Station) : ClientMessage;
+
 public static class Protocol
 {
-    public const int Version = 15;
+    public const int Version = 16;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
