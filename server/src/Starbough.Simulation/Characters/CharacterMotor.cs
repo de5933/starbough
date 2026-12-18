@@ -9,6 +9,7 @@ namespace Starbough.Simulation.Characters;
 /// <see cref="Thrust"/> is the RCS strength in m/s², clamped to <see cref="CharacterSettings.MaxThrust"/>.
 /// <see cref="Brake"/> (held) turns the RCS against the player's motion relative to their frame instead.
 /// <see cref="Throw"/> is one-shot: throw what the player is holding along the view.
+/// <see cref="Sprint"/> (held) walks at <see cref="CharacterSettings.SprintSpeed"/> instead (not crouched).
 /// </summary>
 public readonly record struct CharacterInput(
     double Forward,
@@ -22,9 +23,10 @@ public readonly record struct CharacterInput(
     double Thrust = 0,
     bool Crouch = false,
     bool Brake = false,
-    bool Throw = false)
+    bool Throw = false,
+    bool Sprint = false)
 {
-    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0, false, false, false);
+    public static readonly CharacterInput None = new(0, 0, 0, false, false, false, Vector3d.Zero, Vector3d.Zero, 0, false, false, false, false);
 
     /// <summary>Keeps the newest axes and view, but never loses a one-shot action that has not been consumed yet.</summary>
     public CharacterInput MergeNewer(CharacterInput newer) => newer with
@@ -60,6 +62,7 @@ public sealed record CharacterSettings
     public double EyeHeight { get; init; } = 1.65;
     public double Mass { get; init; } = 80;
     public double WalkSpeed { get; init; } = 4;
+    public double SprintSpeed { get; init; } = 7;
     public double GroundAcceleration { get; init; } = 30;
     public double AirAcceleration { get; init; } = 3;
     public double JumpSpeed { get; init; } = 3.2;

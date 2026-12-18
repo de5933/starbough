@@ -23,8 +23,8 @@ public sealed record SurfaceParameters(
 {
     /// <summary>
     /// Ereshkigal's phosphorus outpost (Infrastructure §3): airless, on the permanent night side, cut-and-cover, a
-    /// floodlit landing pad and surface radiator fields. The site is the direction of the system file's night-side
-    /// viewpoint (33° from the antistellar point). Terrain and layout are placeholders.
+    /// floodlit landing pad and surface radiator fields. The site is 33° from the antistellar point (at time 0, which
+    /// the tidally locked ereshkigal-surface frame keeps). Terrain and layout are placeholders.
     /// </summary>
     public static readonly SurfaceParameters Ereshkigal = new(
         Seed: 3000,
@@ -43,8 +43,8 @@ public sealed record SurfaceParameters(
 }
 
 /// <summary>Where the site ended up on the planet: what the system file needs for the site frame.</summary>
-/// <param name="Position">The site frame's origin in the planet frame (m).</param>
-/// <param name="Orientation">The site frame's orientation in the planet frame's axes.</param>
+/// <param name="Position">The site frame's origin in the planet's surface frame (m).</param>
+/// <param name="Orientation">The site frame's orientation in the planet's surface frame's axes.</param>
 public sealed record SitePlacement(Vector3d Position, Quaternion Orientation);
 
 public static class SurfaceLayout

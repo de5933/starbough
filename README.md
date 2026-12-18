@@ -26,14 +26,15 @@ A ship docks at the hub's north port on the spin axis. To board, climb the spoke
 | Key | Action |
 |---|---|
 | WASD, mouse | Walk and look (WASD thrusts when floating) |
-| Space | Jump |
+| Shift | Sprint (hold): 7 m/s instead of 4 |
+| Space | Jump; held, RCS thrusters up (on a ladder, climb up) |
 | C | Crouch (toggle): lower eye, slower walk; you stand up again only where there is headroom |
-| Shift / Ctrl | RCS thrusters up / down |
+| Ctrl | RCS thrusters down |
 | X | RCS brake (hold): the thrusters work against your motion relative to the frame you're in until you're at rest. They push at the RCS strength, so stopping takes time (speed ÷ strength) |
 | + / − | RCS strength, held to repeat (0.1 to 20 m/s², starting at 2 g; above about 9.7 lifts you off the deck) |
 | Mouse wheel | Zoom the camera out behind you (up to 40 m); all the way in is first person |
 | Q / E | Roll counterclockwise / clockwise (free in zero g; springs back when walking) |
-| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S climbs); look at a crate within about 3 m to pick it up, press F again to drop it; look at a chair to sit in it (you turn to face its way and can look around; F or Space gets up). The ship's flight deck has the pilot's seat. |
+| F | Interact. A prompt such as "[F] Climb ladder" appears exactly when F does something: in reach and facing the object. Climb or let go of the ladder (W/S or Space/Ctrl climbs); look at a crate within about 3 m to pick it up, press F again to drop it; look at a chair to sit in it (you turn to face its way and can look around; F or Space gets up). The ship's flight deck has the pilot's seat. |
 | Left mouse | Throw the crate you're holding, along your view. The throw has a fixed impulse (60 N·s), so a 20 kg cargo crate leaves at 3 m/s and a light one at up to 10 m/s. Momentum is conserved: floating, you drift back the other way. |
 | G | Drop a crate. On the ring it lands antispinward of the point straight "down" (Coriolis). |
 | V | First person, or back out to the last zoom |

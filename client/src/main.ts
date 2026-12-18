@@ -124,6 +124,7 @@ function sendInput(): void {
     thrust: controls.thrust,
     crouch: controls.crouch,
     brake: controls.brake,
+    sprint: controls.sprint,
     frame: viewFrame ?? hello.player.frame,
     teleport: lastTeleport ?? 0,
   });

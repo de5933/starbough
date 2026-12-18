@@ -130,6 +130,7 @@ public sealed record PingMessage(double ClientTime) : ClientMessage;
 /// <c>brake</c> is held: the RCS works against the player's motion instead of along the axes.
 /// <c>throw</c> is one-shot: throw what the player is holding. <c>teleport</c> is the last teleport
 /// <see cref="TeleportMessage.Seq"/> the client has applied: while it is behind, the server ignores the view.
+/// <c>sprint</c> is held: walk faster (protocol v13).
 /// </summary>
 public sealed record InputMessage(
     double Forward,
@@ -145,7 +146,8 @@ public sealed record InputMessage(
     string? Frame = null,
     bool Brake = false,
     bool Throw = false,
-    int? Teleport = null) : ClientMessage;
+    int? Teleport = null,
+    bool Sprint = false) : ClientMessage;
 
 /// <summary>
 /// Asks for the sender's world's time warp to move one rung along the server's ladder: <c>step</c> &gt; 0 faster,
@@ -161,7 +163,7 @@ public sealed record TravelMessage(string Point) : ClientMessage;
 
 public static class Protocol
 {
-    public const int Version = 12;
+    public const int Version = 13;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

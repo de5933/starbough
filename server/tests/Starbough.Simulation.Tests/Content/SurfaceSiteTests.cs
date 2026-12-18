@@ -43,13 +43,28 @@ public class SurfaceSiteTests
     }
 
     [Fact]
-    public void Standing_on_the_pad_you_weigh_what_Ereshkigal_says_straight_down()
+    public void Standing_on_the_pad_you_weigh_what_Ereshkigal_says_less_its_spin_and_the_white_dwarfs_tide()
     {
-        var field = GravityField.For(Enlil.Frames, Enlil.Frames["ereshkigal-site"], 0);
-        var spawn = Site.FindMarker("Spawn")!.Value;
-        var g = field.Evaluate(spawn.Position, Vector3d.Zero).Total;
-        Assert.Equal(SurfaceGravity, g.Length, 0.02);
-        Assert.True(Vector3d.Dot(g.Normalized(), -Vector3d.UnitY) > Math.Cos(0.1 * Math.PI / 180));
+        // Ereshkigal turns once per orbit (n² = GM★/a³). Upward, the spin's centrifugal term gives n²R cos²(latitude)
+        // and the white dwarf's tide n²R (3cos²θ − 1), θ from the sub- or antistellar point: about 0.06 m/s² here.
+        foreach (var t in new[] { 0, 5e4, 1e7 })
+        {
+            var field = GravityField.For(Enlil.Frames, Enlil.Frames["ereshkigal-site"], t);
+            var spawn = Site.FindMarker("Spawn")!.Value;
+            var g = field.Evaluate(spawn.Position, Vector3d.Zero).Total;
+
+            var planet = FrameKinematics.Of(Enlil.Frames["ereshkigal"], t).Position;
+            var up = (FrameKinematics.Of(Enlil.Frames["ereshkigal-site"], t).Position - planet).Normalized();
+            var axis = FrameKinematics.Of(Enlil.Frames["ereshkigal-surface"], t).AngularVelocity;
+            var n2 = axis.LengthSquared;
+            var cosLatitude2 = 1 - Math.Pow(Vector3d.Dot(up, axis.Normalized()), 2);
+            var cosTheta = Vector3d.Dot(up, (FrameKinematics.Of(Enlil.Frames["enlil-a"], t).Position - planet).Normalized());
+            var expected = SurfaceGravity - n2 * Radius * (cosLatitude2 + 3 * cosTheta * cosTheta - 1);
+
+            Assert.InRange(SurfaceGravity - expected, 0.04, 0.08);
+            Assert.Equal(expected, g.Length, 0.003);
+            Assert.True(Vector3d.Dot(g.Normalized(), -Vector3d.UnitY) > Math.Cos(0.5 * Math.PI / 180));
+        }
     }
 
     [Fact]

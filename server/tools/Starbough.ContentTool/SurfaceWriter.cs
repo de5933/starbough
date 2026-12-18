@@ -5,7 +5,7 @@ namespace Starbough.ContentTool;
 /// <summary>Writes where a surface site's frame goes on its planet, for the system file.</summary>
 public static class SurfaceWriter
 {
-    /// <summary>A JSON object: the site frame's <c>position</c> (planet frame, m) and <c>orientation</c> ([x, y, z, w]).</summary>
+    /// <summary>A JSON object: the site frame's <c>position</c> (the planet's surface frame, m) and <c>orientation</c> ([x, y, z, w]).</summary>
     public static void WritePlacement(string path, SitePlacement placement)
     {
         static string N(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);

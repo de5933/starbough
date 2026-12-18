@@ -32,8 +32,9 @@ public class ShipWorldTests
 
     private static EntityState State(GameWorld world, string id) => world.Snapshot().Single(e => e.Id == id);
 
+    /// <summary>State in the station frame: not rotating and in free fall about the sun, so locally inertial.</summary>
     private static KinematicState Inertial(GameWorld world, EntityState s) =>
-        FrameKinematics.Of(world.System.Frames[s.Frame], world.Time).ToRoot(new KinematicState(s.Position, s.Velocity));
+        FrameTree.Convert(new KinematicState(s.Position, s.Velocity), world.System.Frames[s.Frame], world.System.Frames["station"], world.Time);
 
     private static List<EntityState> ShipCrates(GameWorld world) =>
         world.Snapshot().Where(e => e.Kind == EntityKind.Crate && e.Id.StartsWith("ship-", StringComparison.Ordinal)).ToList();
@@ -224,7 +225,8 @@ public class ShipWorldTests
         var p = State(world, "p");
         Assert.True(p.Player!.Grounded);
         Assert.Equal(CharacterMode.Walking, p.Player.Mode);
-        TestMath.Close(new Vector3d(0, -Thrust, 0), p.Player.Gravity.Translational, 1e-9);
+        // The sun's pull and the station's orbit cancel; what is left is the thrust.
+        TestMath.Close(new Vector3d(0, -Thrust, 0), p.Player.Gravity.Translational + p.Player.Gravity.Gravitational, 1e-9);
         TestMath.Close(new Vector3d(0, -Thrust, 0), p.Player.Gravity.Total, 1e-6);
         TestMath.Close(Vector3d.UnitY, p.Player.Up, 1e-3);
 

@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -173,6 +173,8 @@ export interface InputMessage {
   crouch: boolean;
   /** Held (X): the RCS works against the player's motion instead of along the axes. */
   brake: boolean;
+  /** Held (Shift): walk at sprint speed (v13). */
+  sprint: boolean;
   /** One-shot (left mouse button): throw what the player is holding along the view. */
   throw: boolean;
   frame: string;

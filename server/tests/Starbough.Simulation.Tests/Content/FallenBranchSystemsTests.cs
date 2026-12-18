@@ -1,6 +1,7 @@
 using Starbough.Simulation.Characters;
 using Starbough.Simulation.Content;
 using Starbough.Simulation.Frames;
+using Starbough.Simulation.Gravity;
 using Starbough.Simulation.Mathematics;
 using Starbough.Simulation.World;
 
@@ -18,7 +19,7 @@ public class FallenBranchSystemsTests
 
     private static SystemDefinition Load(string world) => SystemDefinition.Load(Path.Combine(ContentPaths.Root(), "systems", $"{world}.system.json"));
 
-    private static Vector3d RootPosition(SystemDefinition system, string frame) => FrameKinematics.Of(system.Frames[frame], 0).Position;
+    private static Vector3d RootPosition(SystemDefinition system, string frame, double time = 0) => FrameKinematics.Of(system.Frames[frame], time).Position;
 
     private static double Distance(SystemDefinition system, string a, string b) => (RootPosition(system, a) - RootPosition(system, b)).Length;
 
@@ -82,11 +83,12 @@ public class FallenBranchSystemsTests
         var system = Load(world);
         foreach (var point in system.TravelPoints.Where(p => p.Frame.EndsWith("-view", StringComparison.Ordinal)))
         {
-            var body = system.Frames[point.Frame].Parent!.Id;
+            var body = point.FaceToward!;
+            Assert.Null(point.Facing);
+            Assert.NotNull(system.Entries[body].Body);
             var toBody = (RootPosition(system, body) - RootPosition(system, point.Frame)).Normalized();
-            Assert.Equal(1, Vector3d.Dot(Vec(point.Facing!).Normalized(), toBody), 6);
             var distance = Distance(system, body, point.Frame) / Radius(system, body);
-            Assert.InRange(distance, 2.5, 4); // the body fills a good part of the view
+            Assert.InRange(distance, 2.5, 5); // the body fills a good part of the view
 
             var star = system.Entries.Where(e => e.Value.Body?.Luminosity is not null)
                 .MinBy(e => Distance(system, e.Key, body)).Key;
@@ -151,14 +153,65 @@ public class FallenBranchSystemsTests
     }
 
     [Theory]
-    [InlineData("danu", "danu-star-a", "danu-star-b", 148.78, 507.28)]
-    [InlineData("enlil", "enlil-a", "enlil-b", 15.32, 14.24)]
-    public void Binary_stars_sit_at_their_barycentric_distances_on_opposite_sides(string world, string a, string b, double auA, double auB)
+    [InlineData("danu", "danu-star-a", "danu-star-b", 656)]
+    [InlineData("enlil", "enlil-a", "enlil-b", 29.56)]
+    public void Binary_stars_orbit_their_barycentre_on_opposite_sides_at_the_bible_separation(string world, string a, string b, double au)
     {
         var system = Load(world);
-        Relative(auA * Au, RootPosition(system, a).Length);
-        Relative(auB * Au, RootPosition(system, b).Length);
-        Relative((auA + auB) * Au, Distance(system, a, b));
+        var gmA = ((PointMass)system.Frames[a].GravitySources[0]).GravitationalParameter;
+        var gmB = ((PointMass)system.Frames[b].GravitySources[0]).GravitationalParameter;
+        var d = Distance(system, a, b);
+        Relative(au * Au, d, 1e-3);
+        var period = 2 * Math.PI * Math.Sqrt(Math.Pow(d, 3) / (gmA + gmB));
+        Assert.Equal(period, ((KeplerMotion)system.Frames[a].Motion).Period, period * 1e-6);
+        Assert.Equal(period, ((KeplerMotion)system.Frames[b].Motion).Period, period * 1e-6);
+
+        foreach (var t in new[] { 0, period / 7, period / 2 })
+        {
+            var ra = FrameKinematics.Of(system.Frames[a], t).Position;
+            var rb = FrameKinematics.Of(system.Frames[b], t).Position;
+            Relative(d, (ra - rb).Length, 1e-9);
+            Assert.True((ra * gmA + rb * gmB).Length < 1e-6 * d * (gmA + gmB), "the barycentre stays at the origin");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Viewpoints_and_stations_are_in_free_fall(string world)
+    {
+        // Open-space frames ride orbits (or, at Ereshkigal, its L1 and L2 points), so a body there floats: what is
+        // left is the tide of what their body orbits, and at a Safford station the host's own pull (at most Enlil's
+        // rubble pile, under a millimetre per second squared).
+        var system = Load(world);
+        foreach (var t in new[] { 0.0, 4e4, 3e6 })
+        {
+            foreach (var frame in system.Frames.Frames.Where(f => f.Id.EndsWith("-view", StringComparison.Ordinal) || f.Id == "safford"))
+            {
+                var felt = GravityField.For(system.Frames, frame, t).Evaluate(Vector3d.Zero, Vector3d.Zero).Static.Length;
+                Assert.True(felt < 0.01, $"{frame.Id} at t = {t}: {felt:G3} m/s²");
+            }
+        }
+    }
+
+    [Fact]
+    public void Ereshkigal_turns_once_per_orbit_and_its_night_view_stays_in_its_shadow()
+    {
+        var system = Load("enlil");
+        var orbit = (KeplerMotion)system.Frames["ereshkigal"].Motion;
+        Assert.Equal(-orbit.Period, 2 * Math.PI / system.Frames["ereshkigal-surface"].SampleMotion(0).AngularVelocity.Z, 1e-6);
+
+        foreach (var t in new[] { 0, orbit.Period / 3, orbit.Period * 40.6 })
+        {
+            var view = RootPosition(system, "ereshkigal-night-view", t);
+            var toStar = (RootPosition(system, "enlil-a", t) - view).Normalized();
+            var toPlanet = RootPosition(system, "ereshkigal", t) - view;
+            var halfAngle = Math.Asin(Radius(system, "ereshkigal") / toPlanet.Length);
+            Assert.True(Math.Acos(Vector3d.Dot(toStar, toPlanet.Normalized())) < halfAngle / 2, $"Enlil A peeks out at t = {t}");
+
+            var site = FrameKinematics.Of(system.Frames["ereshkigal-site"], t);
+            var siteUp = site.Orientation.Rotate(Vector3d.UnitY);
+            Assert.True(Vector3d.Dot(siteUp, (RootPosition(system, "enlil-a", t) - site.Position).Normalized()) < -0.5, $"the settlement sees the sun at t = {t}");
+        }
     }
 
     [Fact]

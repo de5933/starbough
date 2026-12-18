@@ -106,6 +106,46 @@ public class GameWorldTests
         Assert.True(top.Player.Gravity.Static.Length < 0.15 * 9.81, "hub gravity is a fraction of a g");
     }
 
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 7)]
+    public void Sprinting_walks_faster(bool sprint, double speed)
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p");
+        Run(world, 0.5);
+        Run(world, 1.5, () =>
+        {
+            var s = State(world, "p");
+            var spinward = Vector3d.Cross(Vector3d.UnitZ, s.Position).Normalized();
+            world.SetInput("p", CharacterInput.None with { Forward = 1, View = spinward, Sprint = sprint });
+        });
+
+        var end = State(world, "p");
+        var radial = end.Position.Normalized();
+        var horizontal = end.Velocity - radial * Vector3d.Dot(end.Velocity, radial);
+        Assert.Equal(speed, horizontal.Length, 0.3);
+    }
+
+    [Fact]
+    public void Holding_space_on_a_ladder_climbs_it_rather_than_letting_go()
+    {
+        using var world = CreateWorld();
+        world.AddPlayer("p", new Vector3d(0, DeckRadius - 0.92, 0));
+        Run(world, 0.5);
+        world.SetInput("p", CharacterInput.None with { Interact = true, View = new Vector3d(-1, 0, 0) });
+        Run(world, 0.1);
+        var start = AxisDistance(State(world, "p").Position);
+
+        // Space is a jump press plus the up axis.
+        world.SetInput("p", CharacterInput.None with { Jump = true, Up = 1, View = new Vector3d(-1, 0, 0) });
+        Run(world, 2, () => world.SetInput("p", CharacterInput.None with { Up = 1, View = new Vector3d(-1, 0, 0) }));
+
+        var s = State(world, "p");
+        Assert.Equal(CharacterMode.Climbing, s.Player!.Mode);
+        Assert.True(start - AxisDistance(s.Position) > 3, "climbed toward the hub");
+    }
+
     // Spoke at 90°: the climbing line is at x = -1.06, the rungs at x = -1.46 (spinward is -x).
     [Theory]
     [InlineData(-0.2, -1.0)] // in front of the ladder, facing the rungs

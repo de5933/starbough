@@ -1,5 +1,5 @@
 {
-  "$comment": "Fallen Branch: Obatala. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is a fixed frame at its semi-major axis, at a placeholder phase angle in the orbital (XY) plane; no orbits or gravity yet (M3/M4). Inclinations and eccentricities are ignored. Units: metres, watts.",
+  "$comment": "Fallen Branch: Obatala. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is on a circular Kepler orbit (\"orbit\") at its semi-major axis, clockwise seen from +Z, starting at a placeholder phase angle in the orbital (XY) plane, and pulls as a point mass (GM from the bible's masses). Inclinations and eccentricities are ignored. Units: metres, watts.",
   "name": "Obatala",
   "order": 3,
   "frames": [
@@ -18,101 +18,137 @@
         "radius": 6.26826e8,
         "luminosity": 2.11077e26,
         "temperature": 5240
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.15460e20 }
+      ]
     },
     {
       "$comment": "Obatala b, rocky, molten, tidally locked: 4,088.0 km at 0.097 AU (phase 40°, placeholder).",
       "id": "obatala-b",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [1.1116066e10, 9.3274868e9, 0],
       "body": {
         "name": "Obatala b",
         "radius": 4.088e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.3473e14 }
+      ]
     },
     {
       "$comment": "Yemoja (Obatala c), ocean world: 7,293.6 km at 0.452 AU (phase 250°, placeholder).",
       "id": "yemoja",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-2.3126799e10, -6.3540359e10, 0],
       "body": {
         "name": "Yemoja",
         "radius": 7.2936e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 5.1021e14 }
+      ]
     },
     {
       "$comment": "Obatala d, rocky: 4,724.7 km at 0.870 AU (phase 135°, placeholder).",
       "id": "obatala-d",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-9.2030052e10, 9.2030052e10, 0],
       "body": {
         "name": "Obatala d",
         "radius": 4.7247e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.2122e14 }
+      ]
     },
     {
       "$comment": "Obatala e, rocky: 5,539.9 km at 1.14 AU (phase 320°, placeholder).",
       "id": "obatala-e",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [1.3064242e11, -1.0962201e11, 0],
       "body": {
         "name": "Obatala e",
         "radius": 5.5399e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.7025e14 }
+      ]
     },
     {
       "$comment": "Obatala f, gas giant: 59,496.4 km (1 bar) at 8.07 AU (phase 190°, placeholder). Its minor moons f I and f II have no data and are not modelled.",
       "id": "obatala-f",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-1.1889139e12, -2.096376e11, 0],
       "body": {
         "name": "Obatala f",
         "radius": 5.94964e7
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 8.5300e16 }
+      ]
     },
     {
       "$comment": "Olokun (Obatala g), methane/ethane sea world: 6,200 km at 9.5 AU (canon ~9–10 AU; 9.5 and phase 70° are placeholders).",
       "id": "olokun",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [4.8607211e11, 1.3354721e12, 0],
       "body": {
         "name": "Olokun",
         "radius": 6.2e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.7503e14 }
+      ]
     },
     {
       "$comment": "Obatala h, icy dwarf: 1,348.7 km at 26.13 AU (phase 10°, placeholder).",
       "id": "obatala-h",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [3.849606e12, 6.787894e11, 0],
       "body": {
         "name": "Obatala h",
         "radius": 1.3487e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 8.3706e12 }
+      ]
     },
     {
       "$comment": "Obatala i, icy dwarf: 1,212.1 km at 32.67 AU (phase 215°, placeholder).",
       "id": "obatala-i",
       "parent": "obatala",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-4.0034929e12, -2.8032759e12, 0],
       "body": {
         "name": "Obatala i",
         "radius": 1.2121e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 5.979e12 }
+      ]
     },
     {
-      "$comment": "Aganju, Olokun's captured moon and Safford Obatala's host: 12.5 km (canon ~10–15 km) at its 25,000 km semi-major axis (phase placeholder; e = 0.3 ignored). Occludes only.",
+      "$comment": "Aganju, Olokun's captured moon and Safford Obatala's host: 12.5 km (canon ~10–15 km) at its 25,000 km semi-major axis (phase placeholder; e = 0.3 ignored). Occludes only: no gravity of its own (too small to matter).",
       "id": "aganju",
       "parent": "olokun",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [1.9151111e7, -1.606969e7, 0],
       "body": {
         "name": "Aganju",
@@ -120,7 +156,7 @@
       }
     },
     {
-      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Stations don't orbit yet.",
+      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Fixed to the host, which orbits, so it is in free fall; the host occludes but does not pull.",
       "id": "safford",
       "parent": "aganju",
       "kind": "fixed",
@@ -137,34 +173,38 @@
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Olokun's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Olokun's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "olokun-view",
       "parent": "olokun",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [5.9779248e6, -1.6424213e7, 6.3615747e6],
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Yemoja's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Yemoja's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "yemoja-view",
       "parent": "yemoja",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-7.0323536e6, 1.9321233e7, 7.4836744e6],
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Obatala f's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Obatala f's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "obatala-f-view",
       "parent": "obatala-f",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [1.0781154e8, 1.2848479e8, 6.1046902e7],
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Obatala e's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Obatala e's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "obatala-e-view",
       "parent": "obatala-e",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-1.5617409e7, 0, 5.6842722e6],
       "walkable": true
     }
@@ -192,28 +232,28 @@
       "name": "Olokun — sunlit side",
       "frame": "olokun-view",
       "position": [0, 0, 0],
-      "facing": [-0.321394, 0.883022, -0.34202]
+      "faceToward": "olokun"
     },
     {
       "id": "yemoja",
       "name": "Yemoja — sunlit side",
       "frame": "yemoja-view",
       "position": [0, 0, 0],
-      "facing": [0.321394, -0.883022, -0.34202]
+      "faceToward": "yemoja"
     },
     {
       "id": "obatala-f",
       "name": "Obatala f — sunlit side",
       "frame": "obatala-f-view",
       "position": [0, 0, 0],
-      "facing": [-0.604023, -0.719846, -0.34202]
+      "faceToward": "obatala-f"
     },
     {
       "id": "obatala-e",
       "name": "Obatala e — sunlit side",
       "frame": "obatala-e-view",
       "position": [0, 0, 0],
-      "facing": [0.939693, 0, -0.34202]
+      "faceToward": "obatala-e"
     }
   ]
 }

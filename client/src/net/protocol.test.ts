@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 12,
+  protocolVersion: 13,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -145,6 +145,7 @@ describe("serializeClientMessage", () => {
       thrust: 2,
       crouch: false,
       brake: true,
+      sprint: true,
       throw: false,
       frame: "ship",
       teleport: 3,

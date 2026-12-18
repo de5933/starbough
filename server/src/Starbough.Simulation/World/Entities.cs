@@ -103,7 +103,11 @@ public sealed record TeleportView(int Seq, Vector3d Facing);
 /// A fast travel point, resolved against its frame's model: stand on <see cref="Marker"/>, or put the body centre
 /// at <see cref="Position"/>; look along <see cref="Facing"/> if given (frame axes).
 /// </summary>
-public sealed record TravelPoint(string Id, string Name, ReferenceFrame Frame, Marker? Marker, Vector3d? Position, Vector3d? Facing);
+public sealed record TravelPoint(string Id, string Name, ReferenceFrame Frame, Marker? Marker, Vector3d? Position, Vector3d? Facing)
+{
+    /// <summary>A frame whose origin to face on arrival, wherever it then is; wins over <see cref="Facing"/>.</summary>
+    public ReferenceFrame? FaceToward { get; init; }
+}
 
 /// <summary>A point on a surface and the surface's normal there, in the crate's frame.</summary>
 public readonly record struct Plumb(Vector3d Point, Vector3d Normal);

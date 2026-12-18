@@ -72,8 +72,9 @@ export function warpStepForKey(key: string): -1 | 0 | 1 {
  * Keyboard and mouse state. Movement keys are held axes; actions (jump, interact, drop) are latched
  * on key-down and consumed once, so a quick tap is never lost between input sends.
  *
- * WASD walk (or thrust when floating) · Shift / Ctrl RCS up / down · X RCS brake · + / − RCS strength
- * · wheel zoom (all the way in is first person) · Q / E roll · Space jump · C crouch toggle · F interact
+ * WASD walk (or thrust when floating) · Shift sprint · Space jump, and RCS up while held (climbs a ladder)
+ * · Ctrl RCS down · X RCS brake · + / − RCS strength
+ * · wheel zoom (all the way in is first person) · Q / E roll · C crouch toggle · F interact
  * · left mouse throw what you hold · G drop crate · V first / third person · P graphical effects on / off · , / . time warp slower / faster · Enter fullscreen.
  * (Tab, the world and fast travel menu, is WorldMenu's: it pauses these controls while open.)
  */
@@ -196,13 +197,18 @@ export class Controls {
     return codes.some((c) => this.held.has(c)) ? 1 : 0;
   }
 
-  /** Movement axes in [-1, 1]: forward (W/S), right (D/A), up (Shift/Ctrl RCS). */
+  /** Movement axes in [-1, 1]: forward (W/S), right (D/A), up (Space/Ctrl RCS). */
   axes(): { forward: number; right: number; up: number } {
     return {
       forward: this.key("KeyW", "ArrowUp") - this.key("KeyS", "ArrowDown"),
       right: this.key("KeyD", "ArrowRight") - this.key("KeyA", "ArrowLeft"),
-      up: this.key("ShiftLeft", "ShiftRight") - this.key("ControlLeft", "ControlRight"),
+      up: this.key("Space") - this.key("ControlLeft", "ControlRight"),
     };
+  }
+
+  /** Shift held: walk at sprint speed. */
+  get sprint(): boolean {
+    return this.held.has("ShiftLeft") || this.held.has("ShiftRight");
   }
 
   /** X held: the RCS thrusts against the player's motion until they are at rest in their frame. */

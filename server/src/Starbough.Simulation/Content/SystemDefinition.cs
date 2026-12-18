@@ -23,7 +23,17 @@ public sealed record FrameEntry(
     bool Walkable,
     IReadOnlyList<GravityEntry>? Gravity,
     MotionEntry? Motion = null,
-    BodyEntry? Body = null);
+    BodyEntry? Body = null,
+    OrbitEntry? Orbit = null,
+    bool TidallyLocked = false);
+
+/// <summary>
+/// Puts the frame on a Kepler orbit (see <see cref="KeplerMotion"/>) about its parent's origin, through its
+/// <c>position</c> with its <c>velocity</c> at time 0 (left out: a circular orbit, clockwise seen from the parent's +Z).
+/// <c>gm</c> (m³/s²) is what it orbits; left out, the sum of the parent's gravity sources. A binary star orbiting the
+/// barycentre gives its own: G·m_other³ / (m_a + m_b)². Orientation and angular velocity still set its spin.
+/// </summary>
+public sealed record OrbitEntry(double? Gm = null);
 
 /// <summary>
 /// A sphere centred on the frame's origin, for light and shadow: <c>radius</c> (m) and, if it shines, its
@@ -55,9 +65,11 @@ public sealed record SpawnEntry(string Frame, string Marker);
 /// A fast travel point: <c>id</c> (unique in the system, <c>[a-z0-9-]</c>, at most 48 characters), display
 /// <c>name</c>, and a walkable <c>frame</c>, with exactly one of <c>marker</c> (stand on a marker in the frame's
 /// model, like the spawn) or <c>position</c> (the body centre, frame coordinates, m). Optional <c>facing</c>
-/// (frame axes; default: the marker's forward, else the frame's −Z), levelled against the local up on arrival.
+/// (frame axes; default: the marker's forward, else the frame's −Z), levelled against the local up on arrival, or
+/// <c>faceToward</c>, a frame whose origin to face at the moment of arrival (for a moving view, such as a body seen
+/// from orbit).
 /// </summary>
-public sealed record TravelPointEntry(string Id, string Name, string Frame, string? Marker = null, double[]? Position = null, double[]? Facing = null);
+public sealed record TravelPointEntry(string Id, string Name, string Frame, string? Marker = null, double[]? Position = null, double[]? Facing = null, string? FaceToward = null);
 
 /// <summary>A loaded system: the frame tree plus per-frame content references.</summary>
 public sealed partial record SystemDefinition(string Name, FrameTree Frames, IReadOnlyDictionary<string, FrameEntry> Entries, SpawnEntry? Spawn)
@@ -126,7 +138,7 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
                 throw new InvalidDataException($"Second root frame '{ready.Id}'");
             }
 
-            var frame = new ReferenceFrame(ready.Id, parent, Motion(ready), ready.Gravity?.Select(Source).ToList());
+            var frame = new ReferenceFrame(ready.Id, parent, Motion(ready, parent), ready.Gravity?.Select(Source).ToList());
             frames[ready.Id] = frame;
             root ??= frame;
         }
@@ -196,17 +208,66 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
             {
                 throw new InvalidDataException($"{label}: facing must be three finite numbers, not all zero");
             }
+
+            if (point.FaceToward is { } toward)
+            {
+                if (point.Facing is not null)
+                {
+                    throw new InvalidDataException($"{label}: give facing or faceToward, not both");
+                }
+
+                if (!entries.ContainsKey(toward) || toward == point.Frame)
+                {
+                    throw new InvalidDataException($"{label}: faceToward names no other frame '{toward}'");
+                }
+            }
         }
 
         return points;
     }
 
-    private static FrameMotion Motion(FrameEntry e)
+    private static FrameMotion Motion(FrameEntry e, ReferenceFrame? parent)
     {
         var orientation = e.Orientation is { Length: 4 } q ? new Quaterniond(q[0], q[1], q[2], q[3]).Normalized() : Quaterniond.Identity;
+        var spin = Vec(e.AngularVelocity);
+        if (e.TidallyLocked)
+        {
+            if (e.AngularVelocity is not null)
+            {
+                throw new InvalidDataException($"Frame '{e.Id}': a tidally locked frame takes its spin from its parent's orbit; give no angular velocity");
+            }
+
+            spin = LockedSpin(e, parent);
+        }
+
+        if (e.Orbit is { } orbit)
+        {
+            if (e.Motion is not null || e.Acceleration is not null)
+            {
+                throw new InvalidDataException($"Frame '{e.Id}': an orbit takes no acceleration or motion plan");
+            }
+
+            if (parent is null)
+            {
+                throw new InvalidDataException($"Frame '{e.Id}': the root frame cannot orbit");
+            }
+
+            var gm = orbit.Gm ?? parent.GravitySources.Sum(TotalGm);
+            try
+            {
+                var position = Vec(e.Position);
+                var velocity = e.Velocity is null ? KeplerMotion.CircularVelocity(position, gm) : Vec(e.Velocity);
+                return new KeplerMotion(position, velocity, gm, orientation, spin);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new InvalidDataException($"Frame '{e.Id}': {ex.Message}", ex);
+            }
+        }
+
         if (e.Motion is not { } plan)
         {
-            return new UniformMotion(Vec(e.Position), Vec(e.Velocity), Vec(e.Acceleration), orientation, Vec(e.AngularVelocity));
+            return new UniformMotion(Vec(e.Position), Vec(e.Velocity), Vec(e.Acceleration), orientation, spin);
         }
 
         if (e.Acceleration is not null)
@@ -241,6 +302,27 @@ public sealed partial record SystemDefinition(string Name, FrameTree Frames, IRe
             throw new InvalidDataException($"Frame '{e.Id}': {ex.Message}", ex);
         }
     }
+
+    /// <summary>
+    /// The spin that keeps a frame's face to what its parent orbits: the parent's mean motion, in the parent's axes.
+    /// The parent must orbit without spinning (its axes then stay put while it goes round).
+    /// </summary>
+    private static Vector3d LockedSpin(FrameEntry e, ReferenceFrame? parent)
+    {
+        if (parent?.Motion is not KeplerMotion orbit || orbit.AngularVelocity != Vector3d.Zero)
+        {
+            throw new InvalidDataException($"Frame '{e.Id}': a tidally locked frame needs a parent on an orbit that does not spin");
+        }
+
+        return orbit.Orientation.InverseRotate(orbit.MeanMotion);
+    }
+
+    private static double TotalGm(GravitySource source) => source switch
+    {
+        PointMass p => p.GravitationalParameter,
+        MasconCluster c => c.Mascons.Sum(m => m.GravitationalParameter),
+        _ => 0,
+    };
 
     private static GravitySource Source(GravityEntry g) => g.Type switch
     {

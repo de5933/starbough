@@ -1,5 +1,5 @@
 {
-  "$comment": "Fallen Branch: Nova Reach. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is a fixed frame at its semi-major axis, at a placeholder phase angle in the orbital (XY) plane; no orbits or gravity yet (M3/M4). Inclinations and eccentricities are ignored. Units: metres, watts.",
+  "$comment": "Fallen Branch: Nova Reach. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is on a circular Kepler orbit (\"orbit\") at its semi-major axis, clockwise seen from +Z, starting at a placeholder phase angle in the orbital (XY) plane, and pulls as a point mass (GM from the bible's masses). Inclinations and eccentricities are ignored. Units: metres, watts.",
   "name": "Nova Reach",
   "order": 1,
   "frames": [
@@ -18,46 +18,62 @@
         "radius": 5.09948e8,
         "luminosity": 7.33184e25,
         "temperature": 4460
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 9.4226e19 }
+      ]
     },
     {
       "$comment": "Nova Reach I, rocky: 4,144.8 km at 0.289 AU (phase 200°, placeholder).",
       "id": "nova-reach-i",
       "parent": "nova-reach",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-4.0626468e10, -1.4786825e10, 0],
       "body": {
         "name": "Nova Reach I",
         "radius": 4.1448e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.5585e14 }
+      ]
     },
     {
       "$comment": "Nova Reach II, rocky: 4,803.3 km at 0.606 AU (phase 290°, placeholder).",
       "id": "nova-reach-ii",
       "parent": "nova-reach",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [3.1006284e10, -8.5189065e10, 0],
       "body": {
         "name": "Nova Reach II",
         "radius": 4.8033e6
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.4514e14 }
+      ]
     },
     {
       "$comment": "Goibniu, gas giant: 73,424.5 km (1 bar) at 5.13 AU (phase 45°, placeholder). Its ring (99,100–113,800 km) is not modelled.",
       "id": "goibniu",
       "parent": "nova-reach",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [5.4265996e11, 5.4265996e11, 0],
       "body": {
         "name": "Goibniu",
         "radius": 7.34245e7
-      }
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.19182e17 }
+      ]
     },
     {
-      "$comment": "Goibniu's dwarf moon, Safford's host. Placeholders: 15 km radius, 130,000 km from Goibniu (just outside the ring's 113,800 km outer edge), 60° from the sunward direction. Occludes only.",
+      "$comment": "Goibniu's dwarf moon, Safford's host. Placeholders: 15 km radius, 130,000 km from Goibniu (just outside the ring's 113,800 km outer edge), 60° from the sunward direction. Occludes only: no gravity of its own (too small to matter).",
       "id": "safford-host",
       "parent": "goibniu",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [3.3646476e7, -1.2557036e8, 0],
       "body": {
         "name": "Safford host",
@@ -65,7 +81,7 @@
       }
     },
     {
-      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Stations don't orbit yet.",
+      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Fixed to the host, which orbits, so it is in free fall; the host occludes but does not pull.",
       "id": "safford",
       "parent": "safford-host",
       "kind": "fixed",
@@ -82,26 +98,29 @@
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Goibniu's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Goibniu's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "goibniu-view",
       "parent": "goibniu",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-1.8040313e7, -2.0620173e8, 7.5337974e7],
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Nova Reach I's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Nova Reach I's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "nova-reach-i-view",
       "parent": "nova-reach-i",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [5.842257e6, 1.0119086e7, 4.2528153e6],
       "walkable": true
     },
     {
-      "$comment": "Open space three radii from Nova Reach II's centre, sunlit side, 20° north of its orbital plane: a fast travel viewpoint.",
+      "$comment": "Open space three radii from Nova Reach II's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
       "id": "nova-reach-ii-view",
       "parent": "nova-reach-ii",
-      "kind": "fixed",
+      "kind": "orbit",
+      "orbit": {},
       "position": [-1.1726743e7, 6.7704383e6, 4.9284761e6],
       "walkable": true
     }
@@ -129,21 +148,21 @@
       "name": "Goibniu — sunlit side",
       "frame": "goibniu-view",
       "position": [0, 0, 0],
-      "facing": [0.0819, 0.936117, -0.34202]
+      "faceToward": "goibniu"
     },
     {
       "id": "nova-reach-i",
       "name": "Nova Reach I — sunlit side",
       "frame": "nova-reach-i-view",
       "position": [0, 0, 0],
-      "facing": [-0.469846, -0.813798, -0.34202]
+      "faceToward": "nova-reach-i"
     },
     {
       "id": "nova-reach-ii",
       "name": "Nova Reach II — sunlit side",
       "frame": "nova-reach-ii-view",
       "position": [0, 0, 0],
-      "facing": [0.813798, -0.469846, -0.34202]
+      "faceToward": "nova-reach-ii"
     }
   ]
 }

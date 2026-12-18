@@ -126,12 +126,12 @@ public sealed class GameWorld : IDisposable
         if (point.Marker is { } marker)
         {
             (centre, up) = StandingOn(marker);
-            facing = Level(point.Facing ?? marker.Forward, up) ?? Orthogonal(up);
+            facing = Level(Toward(point, to, centre) ?? point.Facing ?? marker.Forward, up) ?? Orthogonal(up);
         }
         else
         {
             centre = point.Position!.Value;
-            var wanted = point.Facing ?? -Vector3d.UnitZ;
+            var wanted = Toward(point, to, centre) ?? point.Facing ?? -Vector3d.UnitZ;
             up = UpAt(to, centre) ?? Orthogonal(wanted);
             facing = Level(wanted, up) ?? Orthogonal(up);
         }
@@ -150,6 +150,18 @@ public sealed class GameWorld : IDisposable
         player.LastTeleport = new TeleportView((player.LastTeleport?.Seq ?? 0) + 1, facing);
     }
 
+    /// <summary>From <paramref name="centre"/> toward the point's <c>faceToward</c> frame's origin now, or null.</summary>
+    private Vector3d? Toward(TravelPoint point, FrameSpace to, Vector3d centre)
+    {
+        if (point.FaceToward is not { } target)
+        {
+            return null;
+        }
+
+        var there = FrameTree.Convert(new KinematicState(Vector3d.Zero, Vector3d.Zero), target, to.Frame, Time).Position - centre;
+        return there.Length > 1e-9 ? there.Normalized() : null;
+    }
+
     private TravelPoint Resolve(TravelPointEntry entry)
     {
         var space = _spaces.TryGetValue(entry.Frame, out var s) ? s : throw new InvalidDataException($"{System.Name}: travel point '{entry.Id}': frame '{entry.Frame}' is not walkable");
@@ -160,7 +172,10 @@ public sealed class GameWorld : IDisposable
         }
 
         static Vector3d? Vec(double[]? v) => v is { Length: 3 } ? new Vector3d(v[0], v[1], v[2]) : null;
-        return new TravelPoint(entry.Id, entry.Name, space.Frame, marker, Vec(entry.Position), Vec(entry.Facing)?.Normalized());
+        return new TravelPoint(entry.Id, entry.Name, space.Frame, marker, Vec(entry.Position), Vec(entry.Facing)?.Normalized())
+        {
+            FaceToward = entry.FaceToward is { } toward ? System.Frames[toward] : null,
+        };
     }
 
     /// <summary>Body centre and up for a player standing on <paramref name="marker"/>.</summary>
@@ -484,9 +499,9 @@ public sealed class GameWorld : IDisposable
         }
 
         var pushOff = Vector3d.Zero;
-        if (player.Mode == CharacterMode.Climbing && (ladder is null || input.Jump || input.Interact))
+        if (player.Mode == CharacterMode.Climbing && (ladder is null || input.Interact))
         {
-            // Climbed off an end or let go: stop on the ladder, then step off it the way you are looking.
+            // Climbed off an end or let go (interact: jump is up, which climbs): stop on the ladder, then step off it the way you are looking.
             // Stopping first matters at the port ladder's top, where the climb would carry you into the
             // edge of the port rather than through it.
             player.Mode = CharacterMode.Walking;
@@ -516,7 +531,7 @@ public sealed class GameWorld : IDisposable
             else
             {
                 var wish = CharacterMotor.WishDirection(view, up, input.Forward, input.Right);
-                newVelocity = CharacterMotor.Walk(velocity + pushOff, up, wish, player.Grounded, dt, s, player.Crouching ? s.CrouchSpeed : null);
+                newVelocity = CharacterMotor.Walk(velocity + pushOff, up, wish, player.Grounded, dt, s, player.Crouching ? s.CrouchSpeed : input.Sprint ? s.SprintSpeed : null);
                 if (input.Jump && player.Grounded)
                 {
                     newVelocity += up * s.JumpSpeed;

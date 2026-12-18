@@ -57,6 +57,6 @@ public static class MessageMapping
         static Vector3d Direction(double[]? v) =>
             v is { Length: 3 } && v.All(double.IsFinite) ? new Vector3d(v[0], v[1], v[2]).Normalized() : Vector3d.Zero;
         var thrust = double.IsFinite(m.Thrust) ? Math.Max(0, m.Thrust) : 0;
-        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch, m.Brake, m.Throw);
+        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch, m.Brake, m.Throw, m.Sprint);
     }
 }

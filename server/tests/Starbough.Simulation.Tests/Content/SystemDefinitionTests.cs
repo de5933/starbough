@@ -1,6 +1,7 @@
 using Starbough.Simulation.Content;
 using Starbough.Simulation.Frames;
 using Starbough.Simulation.Gravity;
+using Starbough.Simulation.Mathematics;
 
 namespace Starbough.Simulation.Tests.Content;
 
@@ -147,6 +148,9 @@ public class SystemDefinitionTests
     [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "position": [0, 0] }""", "position")]
     [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "position": [0, 0, 0], "facing": [0, 0, 0] }""", "facing")]
     [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "facing": [1, 0] }""", "facing")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "faceToward": "nope" }""", "faceToward")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "faceToward": "ring" }""", "faceToward")]
+    [InlineData("""{ "id": "a", "name": "A", "frame": "ring", "marker": "Spawn", "faceToward": "rock", "facing": [1, 0, 0] }""", "not both")]
     public void Rejects_bad_travel_points_naming_the_file_and_the_point(string points, string expected)
     {
         var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse(WithTravelPoints(points), "test.system.json"));
@@ -168,6 +172,63 @@ public class SystemDefinitionTests
         {
             File.Delete(path);
         }
+    }
+
+    private const string Planet = """{ "id": "planet", "parent": "s", "gravity": [ { "type": "pointMass", "gm": 4e14 } ] }""";
+
+    private static SystemDefinition WithFrames(string frames) =>
+        SystemDefinition.Parse($$"""{ "name": "x", "frames": [ { "id": "s" }, {{Planet}}, {{frames}} ] }""", "test.system.json");
+
+    [Fact]
+    public void An_orbit_defaults_to_a_circle_about_the_parents_gravity_clockwise_from_plus_z()
+    {
+        var system = WithFrames("""{ "id": "moon", "parent": "planet", "position": [1e7, 0, 0], "orbit": {} }""");
+
+        var orbit = Assert.IsType<KeplerMotion>(system.Frames["moon"].Motion);
+        Assert.Equal(4e14, orbit.Gm);
+        Assert.Equal(0, orbit.Eccentricity, 1e-12);
+        Assert.Equal(-Math.Sqrt(4e14 / 1e7), orbit.Velocity.Y, 1e-9);
+    }
+
+    [Fact]
+    public void An_orbit_takes_a_velocity_gm_orientation_and_spin()
+    {
+        var system = WithFrames("""
+            { "id": "moon", "parent": "planet", "position": [1e7, 0, 0], "velocity": [0, 5000, 100],
+              "orientation": [0, 0, 0.6, 0.8], "angularVelocity": [0, 0, 0.01], "orbit": { "gm": 3e14 } }
+            """);
+
+        var orbit = Assert.IsType<KeplerMotion>(system.Frames["moon"].Motion);
+        Assert.Equal(3e14, orbit.Gm);
+        TestMath.Close(new Vector3d(0, 5000, 100), orbit.Velocity, 0);
+        Assert.Equal(0.01, orbit.Sample(5).AngularVelocity.Z);
+    }
+
+    [Fact]
+    public void A_tidally_locked_frame_spins_with_its_parents_orbit()
+    {
+        var system = WithFrames("""
+            { "id": "moon", "parent": "planet", "position": [0, 1e7, 0], "orbit": {} },
+            { "id": "ground", "parent": "moon", "tidallyLocked": true }
+            """);
+
+        var orbit = (KeplerMotion)system.Frames["moon"].Motion;
+        TestMath.Close(orbit.MeanMotion, system.Frames["ground"].SampleMotion(0).AngularVelocity, 1e-18);
+        Assert.Equal(-2 * Math.PI / orbit.Period, orbit.MeanMotion.Z, 1e-15);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "moon", "parent": "planet", "position": [1e7, 0, 0], "orbit": {}, "acceleration": [1, 0, 0] }""", "acceleration")]
+    [InlineData("""{ "id": "moon", "parent": "planet", "position": [0, 0, 1e7], "orbit": {} }""", "pole")]
+    [InlineData("""{ "id": "moon", "parent": "planet", "position": [1e7, 0, 0], "velocity": [0, 1e5, 0], "orbit": {} }""", "bound")]
+    [InlineData("""{ "id": "moon", "parent": "s", "position": [1e7, 0, 0], "orbit": {} }""", "GM")]
+    [InlineData("""{ "id": "ground", "parent": "planet", "tidallyLocked": true }""", "tidally locked")]
+    [InlineData("""{ "id": "moon", "parent": "planet", "position": [1e7, 0, 0], "orbit": {} }, { "id": "ground", "parent": "moon", "tidallyLocked": true, "angularVelocity": [0, 0, 1] }""", "angular velocity")]
+    public void Rejects_bad_orbits_naming_the_frame(string frames, string expected)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => WithFrames(frames));
+        Assert.StartsWith("test.system.json: Frame '", ex.Message);
+        Assert.Contains(expected, ex.Message);
     }
 
     [Fact]
