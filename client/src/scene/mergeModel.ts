@@ -8,8 +8,12 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 
-/** Triangles per submesh of a merged mesh. */
-const TRIANGLES_PER_CHUNK = 6000;
+/**
+ * Triangles per submesh of a merged mesh. Each submesh is a draw call in every pass (the view and each shadow cascade),
+ * so pieces are large: enough to skip far parts of a station when culling, few enough that a station is a few dozen
+ * draws. (Smaller pieces made ray picks cheaper; the lens flares now pick only a few times a second.)
+ */
+export const TRIANGLES_PER_CHUNK = 48000;
 
 /**
  * Bakes a model's drawn meshes into one mesh per material under `parent`, and disposes the originals (their

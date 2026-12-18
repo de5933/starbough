@@ -121,7 +121,8 @@ public sealed class SimulationHost : BackgroundService
 
                         var frames = w.World.FramePoses().Select(MessageMapping.ToMessage).ToList();
                         var entities = w.World.Snapshot().Select(MessageMapping.ToMessage).ToList();
-                        await _connections.BroadcastAsync(new SnapshotMessage(Clock.Tick, w.World.Time, w.Warp.Effective, w.Warp.Requested, frames, entities), id, stoppingToken);
+                        // Queued, never awaited: a client that stops reading must not stall the tick (ClientConnection).
+                        _connections.Broadcast(new SnapshotMessage(Clock.Tick, w.World.Time, w.Warp.Effective, w.Warp.Requested, frames, entities), id);
                     }
                 }
             }

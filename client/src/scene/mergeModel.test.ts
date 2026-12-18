@@ -6,7 +6,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { describe, expect, it } from "vitest";
-import { mergeModel } from "./mergeModel";
+import { mergeModel, TRIANGLES_PER_CHUNK } from "./mergeModel";
 
 function setup() {
   const scene = new Scene(new NullEngine());
@@ -116,14 +116,15 @@ describe("mergeModel", () => {
     source.material = material;
     source.parent = frame;
     const boxes = [source];
-    for (let k = 1; k < 1200; k++) {
+    const count = Math.ceil((2 * TRIANGLES_PER_CHUNK) / 12) + 1; // over two submeshes' worth of 12-triangle boxes
+    for (let k = 1; k < count; k++) {
       const instance = source.createInstance(`Floor.${k}`);
       instance.parent = frame;
       instance.position.set(k, 0, 0);
       boxes.push(instance as never);
     }
     const [mesh] = mergeModel(scene, "m", frame, boxes);
-    expect(mesh.getTotalIndices() / 3).toBe(1200 * 12);
-    expect(mesh.subMeshes.length).toBeGreaterThan(1);
+    expect(mesh.getTotalIndices() / 3).toBe(count * 12);
+    expect(mesh.subMeshes.length).toBe(3);
   });
 });

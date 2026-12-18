@@ -140,3 +140,27 @@ export function chooseLights(candidates: readonly { distance: number; range: num
   for (const c of order) on[c.i] = true;
   return on;
 }
+
+/**
+ * Point-light slots: every lit material is compiled for a fixed set of lights (the fill, MAX_SUN_LIGHTS suns, the
+ * flashlight, the shadow slot and PLAIN_LIGHT_SLOTS more), all always on. A light "off" is a light at zero intensity:
+ * switching a Babylon light on or off changes the light count every material is compiled for, so each one rebuilds
+ * its shaders (the hitch when the flashlight was toggled, or a lamp came into reach).
+ */
+export const PLAIN_LIGHT_SLOTS = 3;
+
+/**
+ * Which lamps (frame lights and `Lamp*` markers) the slots light: the shadow slot takes `shadowed` (a candidate index,
+ * if within its range), the plain slots the nearest others within their range, nearest first (chooseLights).
+ */
+export function assignLightSlots(
+  candidates: readonly { distance: number; range: number }[],
+  shadowed: number | null,
+  plainSlots = PLAIN_LIGHT_SLOTS,
+): { shadow: number | null; plain: number[] } {
+  const shadow = shadowed !== null && candidates[shadowed] && candidates[shadowed].distance < candidates[shadowed].range ? shadowed : null;
+  const rest = candidates.map((c, i) => (i === shadow ? { distance: Infinity, range: 0 } : c));
+  const on = chooseLights(rest, plainSlots);
+  const plain = on.flatMap((v, i) => (v ? [i] : [])).sort((a, b) => candidates[a].distance - candidates[b].distance);
+  return { shadow, plain };
+}

@@ -13,7 +13,7 @@ import {
   SUN_LIGHT_MAX,
   SUN_SHADOW_MAX_Z,
   sunLightIntensities,
-  sunLightIntensity, chooseLights } from "./lighting";
+  sunLightIntensity, chooseLights, assignLightSlots } from "./lighting";
 
 describe("sunLightIntensity", () => {
   it("is the 1 AU light at full sunlight", () => {
@@ -160,5 +160,24 @@ describe("chooseLights", () => {
     expect(chooseLights(lights, 3)).toEqual([false, true, false, true, true]);
     expect(chooseLights(lights, 10)).toEqual([true, true, false, true, true]);
     expect(chooseLights(lights, 0)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("assignLightSlots", () => {
+  const lamps = [
+    { distance: 5, range: 60 },
+    { distance: 70, range: 60 }, // out of reach
+    { distance: 2, range: 60 },
+    { distance: 30, range: 1000 }, // a frame light
+    { distance: 10, range: 60 },
+  ];
+
+  it("gives the shadow slot the shadowed lamp and the plain slots the nearest others in reach", () => {
+    expect(assignLightSlots(lamps, 3, 2)).toEqual({ shadow: 3, plain: [2, 0] });
+    expect(assignLightSlots(lamps, null, 3)).toEqual({ shadow: null, plain: [2, 0, 4] });
+  });
+
+  it("leaves the shadow slot empty when the shadowed lamp is out of reach", () => {
+    expect(assignLightSlots(lamps, 1, 2)).toEqual({ shadow: null, plain: [2, 0] });
   });
 });

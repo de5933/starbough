@@ -10,9 +10,10 @@ import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator"
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -31,10 +32,11 @@ import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
 import { mergeModel } from "./mergeModel";
 import {
-  chooseLights,
+  assignLightSlots,
   LAMP_RANGE,
   MAX_SHADOWED_SUNS,
   MAX_SUN_LIGHTS,
+  PLAIN_LIGHT_SLOTS,
   pointShadowRange,
   shadowedFrameLights,
   SUN_CASCADE_LAMBDA,
@@ -77,22 +79,30 @@ export class WorldView {
   readonly effects: Effects;
   /**
    * One directional light per star (the brightest MAX_SUN_LIGHTS), in the player's frame's axes, each in its star's
-   * colour; off when the star is hidden or too faint. The first MAX_SHADOWED_SUNS get a cascaded shadow map, made on
-   * first use (a one-star system never pays for a second).
+   * colour; dark (zero intensity) when the star is hidden or too faint. The first MAX_SHADOWED_SUNS have a cascaded
+   * shadow map, rendered only while their sun is lit.
    */
   private readonly suns: { light: DirectionalLight; shadows: CascadedShadowGenerator | null }[] = [];
   /** Model meshes, avatars and crates: they cast in every sun's shadow map. */
   private sunCasters: AbstractMesh[] = [];
-  /** Each loaded frame's interior light at its origin, and the cube shadow generators made for some of them. */
-  private readonly frameLights = new Map<string, PointLight>();
-  /** Every point light: frame lights and models' lamps. Only the nearest few in range are on (updateLights). */
-  private pointLights: PointLight[] = [];
+  /**
+   * Every lamp: each loaded frame's interior light at its origin (models without `Lamp*` markers) and each marker's
+   * lamp. Data only: the light slots below light the nearest few (updateLights).
+   */
+  private lamps: Lamp[] = [];
+  /** The frame lights among `lamps`, by frame. */
+  private readonly frameLights = new Map<string, Lamp>();
+  /** The frame light that casts shadows now (the shadow slot's), chosen by updateFrameShadows. */
+  private shadowedFrame: string | null = null;
+  /** Point lights for the nearest lamps, always on (dark when unused; see PLAIN_LIGHT_SLOTS). */
+  private readonly lampSlots: PointLight[] = [];
+  /** The point light for the shadowed frame light, with its cube shadow map. */
+  private readonly shadowSlot: PointLight;
+  private readonly frameShadows: ShadowGenerator;
   private readonly fill: HemisphericLight;
-  /** The player's flashlight (H): follows the camera, off until switched on. Kept across worlds. */
+  /** The player's flashlight (H): follows the camera; always on, dark until switched on. Kept across worlds. */
   private readonly flashlight: SpotLight;
-  private readonly frameShadows = new Map<string, ShadowGenerator>();
-  /** Avatar and crate meshes: they cast in every shadow map, the frame lights' included. */
-  private entityCasters: AbstractMesh[] = [];
+  private flashlightOn = false;
   /** Planets, moons and other stars, on the sky. */
   private readonly bodies: BodyView;
   /** Bumped by reset(), so a model still loading for the previous world is thrown away when it arrives. */
@@ -127,18 +137,26 @@ export class WorldView {
     this.flashlight = new SpotLight("flashlight", Vector3.Zero(), new Vector3(0, 0, -1), FLASHLIGHT_ANGLE, 16, scene);
     this.flashlight.diffuse = new Color3(1, 0.96, 0.88);
     this.flashlight.specular = new Color3(0.4, 0.38, 0.35);
-    this.flashlight.intensity = 4;
     this.flashlight.range = 40;
     this.flashlight.falloffType = PointLight.FALLOFF_STANDARD;
     this.flashlight.includeOnlyWithLayerMask = NON_BODY_LAYERS;
-    this.flashlight.setEnabled(false);
+    this.flashlight.intensity = 0; // dark until switched on (setFlashlight)
+
+    for (let i = 0; i < PLAIN_LIGHT_SLOTS; i++) this.lampSlots.push(createLampSlot(`lamp-slot-${i}`, scene));
+    this.shadowSlot = createLampSlot("lamp-slot-shadow", scene);
+    this.shadowSlot.shadowEnabled = true;
+    this.frameShadows = createFrameShadows(this.shadowSlot, this.camera);
 
     for (let i = 0; i < MAX_SUN_LIGHTS; i++) {
       const light = new DirectionalLight(`sun-${i}`, new Vector3(0, 0, -1), scene);
-      light.intensity = 0;
+      light.intensity = 0; // dark until setSuns says where it is
       light.shadowEnabled = i < MAX_SHADOWED_SUNS;
-      light.setEnabled(false); // until setSuns says where it is
-      this.suns.push({ light, shadows: null });
+      const sun = { light, shadows: null as CascadedShadowGenerator | null };
+      this.suns.push(sun);
+      if (light.shadowEnabled) {
+        sun.shadows = this.createSunShadows(light);
+        sun.shadows.getShadowMap()!.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      }
     }
 
     this.stars = createStars(scene, 3000, 1500);
@@ -177,11 +195,15 @@ export class WorldView {
       return;
     }
     const lampNodes = [...transformNodes, ...meshes].filter((n) => n.name.startsWith("Lamp") && !(n instanceof Mesh && n.getTotalVertices() > 0));
-    const light = lampNodes.length > 0 ? null : this.addFrameLight(frameId, parent);
-    for (const node of lampNodes) this.addLamp(frameId, node);
     for (const mesh of meshes) {
       if (!mesh.parent) mesh.parent = parent; // the loader's __root__
       if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) mesh.isVisible = false;
+    }
+    // Lamps as positions in the frame (their marker nodes are not needed after this).
+    const toFrame = parent.computeWorldMatrix(true).clone().invert();
+    for (const node of lampNodes) {
+      const local = Vector3.TransformCoordinates(node.computeWorldMatrix(true).getTranslation(), toFrame);
+      this.lamps.push({ frame: frameId, local, range: LAMP_RANGE, intensity: 1.4, diffuse: LAMP_DIFFUSE, specular: LAMP_SPECULAR, shadowMaxZ: 0 });
     }
     // One mesh per material: a station is tens of thousands of boxes (see mergeModel).
     for (const mesh of mergeModel(this.scene, `model-${frameId}`, parent, meshes)) {
@@ -202,57 +224,66 @@ export class WorldView {
       this.addSunCaster(mesh);
     }
 
-    if (!light) return;
-    // The cube shadow map reaches the model's farthest corner and no further, for depth precision.
-    light.computeWorldMatrix(true);
+    if (lampNodes.length > 0) return;
+    // No lamps: one light at the frame's origin, whose cube shadow map (when it has the shadow slot) reaches the
+    // model's farthest corner and no further, for depth precision.
     const { min, max } = parent.getHierarchyBoundingVectors(true, (m) => m.isVisible);
-    const at = light.getAbsolutePosition();
-    light.shadowMinZ = 0.1;
-    light.shadowMaxZ = pointShadowRange([at.x, at.y, at.z], [min.x, min.y, min.z], [max.x, max.y, max.z]);
-  }
-
-  /** A frame's light at its origin, which may get a cube shadow map (updateFrameShadows). */
-  private addFrameLight(frameId: string, parent: TransformNode): PointLight {
-    const light = new PointLight(`light-${frameId}`, Vector3.Zero(), this.scene);
-    light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
-    light.intensity = 1.0;
-    light.falloffType = PointLight.FALLOFF_STANDARD;
-    light.range = 1000;
-    light.parent = parent;
-    light.shadowEnabled = false; // only the nearest frame lights get (cube-mapped) shadows: see updateFrameShadows
-    this.frameLights.set(frameId, light);
-    this.pointLights.push(light);
-    return light;
-  }
-
-  /** A warm lamp at a model's `Lamp*` marker: no shadows, LAMP_RANGE reach. */
-  private addLamp(frameId: string, node: TransformNode): void {
-    const light = new PointLight(`lamp-${frameId}-${node.name}`, Vector3.Zero(), this.scene);
-    light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
-    light.intensity = 1.4;
-    light.diffuse = new Color3(1, 0.93, 0.82);
-    light.specular = new Color3(0.3, 0.28, 0.25);
-    light.falloffType = PointLight.FALLOFF_STANDARD;
-    light.range = LAMP_RANGE;
-    light.parent = node;
-    light.shadowEnabled = false;
-    this.pointLights.push(light);
+    const at = parent.getAbsolutePosition();
+    const lamp: Lamp = {
+      frame: frameId,
+      local: Vector3.Zero(),
+      range: 1000,
+      intensity: 1,
+      diffuse: Color3.White(),
+      specular: Color3.White(),
+      shadowMaxZ: pointShadowRange([at.x, at.y, at.z], [min.x, min.y, min.z], [max.x, max.y, max.z]),
+    };
+    this.lamps.push(lamp);
+    this.frameLights.set(frameId, lamp);
   }
 
   /**
-   * Switches on the point lights nearest the camera, within their reach, as many as materials have room for beside
-   * the fill and the suns that are on (chooseLights).
+   * Points the light slots at the lamps nearest the camera, within their reach: the shadow slot at the shadowed frame
+   * light, the plain slots at the nearest others (assignLightSlots). Unused slots go dark. Call once frames are posed.
    */
   private updateLights(): void {
-    const suns = this.suns.filter((s) => s.light.isEnabled(false)).length;
     const camera = this.camera.position;
-    const on = chooseLights(
-      this.pointLights.map((l) => ({ distance: Vector3.Distance(lightPosition(l), camera), range: l.range })),
-      MAX_LIGHTS - 1 - suns - (this.flashlight.isEnabled(false) ? 1 : 0),
-    );
-    this.pointLights.forEach((light, i) => {
-      if (light.isEnabled(false) !== on[i]) light.setEnabled(on[i]);
+    const matrices = new Map<string, Matrix>();
+    const at = this.lamps.map((lamp) => {
+      let m = matrices.get(lamp.frame);
+      if (!m) matrices.set(lamp.frame, (m = this.frameNode(lamp.frame).computeWorldMatrix(true)));
+      return Vector3.TransformCoordinates(lamp.local, m);
     });
+    const shadowed = this.shadowedFrame === null ? -1 : this.lamps.indexOf(this.frameLights.get(this.shadowedFrame)!);
+    const { shadow, plain } = assignLightSlots(
+      this.lamps.map((lamp, i) => ({ distance: Vector3.Distance(at[i], camera), range: lamp.range })),
+      shadowed >= 0 ? shadowed : null,
+      this.lampSlots.length,
+    );
+    this.lampSlots.forEach((slot, k) => this.aim(slot, plain[k] === undefined ? null : this.lamps[plain[k]]));
+    const lamp = shadow === null ? null : this.lamps[shadow];
+    this.aim(this.shadowSlot, lamp);
+    const map = this.frameShadows.getShadowMap()!;
+    map.refreshRate = lamp ? 1 : RenderTargetTexture.REFRESHRATE_RENDER_ONCE; // no renders while dark
+    if (lamp && this.shadowSlot.shadowMaxZ !== lamp.shadowMaxZ) {
+      this.shadowSlot.shadowMinZ = 0.1;
+      this.shadowSlot.shadowMaxZ = lamp.shadowMaxZ;
+    }
+  }
+
+  /** Puts a light slot on a lamp (in its frame, with its colour and reach), or darkens it. */
+  private aim(slot: PointLight, lamp: Lamp | null): void {
+    if (!lamp) {
+      slot.intensity = 0;
+      return;
+    }
+    const node = this.frameNode(lamp.frame);
+    if (slot.parent !== node) slot.parent = node;
+    slot.position.copyFrom(lamp.local);
+    slot.intensity = lamp.intensity;
+    slot.range = lamp.range;
+    slot.diffuse = lamp.diffuse;
+    slot.specular = lamp.specular;
   }
 
   /** Points the ambient fill's sky along the player's up, so the ground is under it wherever "down" is. */
@@ -279,9 +310,10 @@ export class WorldView {
         const colour = new Color3(...blackbodyColour(star.temperature));
         sun.light.diffuse = colour;
         sun.light.specular = colour;
-        if (sun.light.shadowEnabled && !sun.shadows) sun.shadows = this.createSunShadows(sun.light);
       }
-      if (sun.light.isEnabled(false) !== on) sun.light.setEnabled(on);
+      if (!on) sun.light.intensity = 0; // dark rather than off: see PLAIN_LIGHT_SLOTS
+      const map = sun.shadows?.getShadowMap();
+      if (map) map.refreshRate = on ? 1 : RenderTargetTexture.REFRESHRATE_RENDER_ONCE; // no shadow renders for a dark sun
     });
   }
 
@@ -300,8 +332,8 @@ export class WorldView {
   }
 
   /**
-   * Gives cube shadow maps to the frame lights nearest the player (their own frame's first), and takes
-   * them from the rest. A generator, once made, is kept for when the player comes back.
+   * Picks the frame light that casts shadows (the shadow slot's): the player's own frame's first, then the nearest
+   * within reach (shadowedFrameLights). updateLights aims the slot.
    */
   private updateFrameShadows(playerFrame: string, playerPosition: Vec3): void {
     const candidates: FrameLight[] = [];
@@ -309,35 +341,14 @@ export class WorldView {
       const at = this.frameNode(frame).position; // the light sits at its frame's origin
       candidates.push({ frame, distance: Math.hypot(at.x - playerPosition[0], at.y - playerPosition[1], at.z - playerPosition[2]) });
     }
-    const wanted = new Set(shadowedFrameLights(candidates, playerFrame));
-    for (const [frame, light] of this.frameLights) {
-      const on = wanted.has(frame);
-      if (on && !this.frameShadows.has(frame)) this.frameShadows.set(frame, this.createFrameShadows(light));
-      if (light.shadowEnabled !== on) light.shadowEnabled = on;
-    }
-  }
-
-  /**
-   * A frame light's cube shadow map. Only avatars and crates cast in it: the light sits inside the
-   * model (in the ring's hub drum, on the ship's mid floor), so the model's own walls would black out
-   * everything it lights. Few casters also keep the six renders a frame cheap.
-   */
-  private createFrameShadows(light: PointLight): ShadowGenerator {
-    const shadows = new ShadowGenerator(1024, light, true, this.camera);
-    shadows.usePoissonSampling = true; // PCF has no cube-map path; Poisson softens the 0.1–0.2 m texels at the ring's deck
-    shadows.bias = 0.0003; // of the light's depth range: about 4 cm at the ring's 143 m, a few mm in the ship
-    shadows.normalBias = 0.02;
-    this.entityCasters = this.entityCasters.filter((m) => !m.isDisposed());
-    for (const mesh of this.entityCasters) shadows.addShadowCaster(mesh, false);
-    return shadows;
+    this.shadowedFrame = shadowedFrameLights(candidates, playerFrame)[0] ?? null;
   }
 
   /** An avatar or crate mesh: casts in every shadow map and receives them. */
   private castAndReceive(mesh: AbstractMesh): void {
     mesh.receiveShadows = true;
     this.addSunCaster(mesh);
-    for (const shadows of this.frameShadows.values()) shadows.addShadowCaster(mesh, false);
-    this.entityCasters.push(mesh);
+    this.frameShadows.addShadowCaster(mesh, false);
   }
 
   /**
@@ -350,12 +361,16 @@ export class WorldView {
     this.avatars.clear();
     for (const node of this.entities.values()) node.dispose(); // first: they hang off frame nodes, and share materials
     this.entities.clear();
-    this.entityCasters = [];
-    for (const shadows of this.frameShadows.values()) shadows.dispose();
-    this.frameShadows.clear();
-    for (const light of this.pointLights) light.dispose();
-    this.pointLights = [];
+    const casters = this.frameShadows.getShadowMap()?.renderList;
+    if (casters) casters.length = 0;
+    // The light slots hang off frame nodes: take them off before the nodes go, and darken them.
+    for (const slot of [...this.lampSlots, this.shadowSlot]) {
+      slot.parent = null;
+      slot.intensity = 0;
+    }
+    this.lamps = [];
     this.frameLights.clear();
+    this.shadowedFrame = null;
     for (const node of this.frames.values()) node.dispose(false, true); // with the models' own materials and textures
     this.frames.clear();
     this.loading.clear();
@@ -381,6 +396,7 @@ export class WorldView {
       node.position.copyFrom(v3(pose.position));
       node.rotationQuaternion!.copyFrom(q4(pose.orientation));
     }
+    this.updateLights(); // the lamps move with their frames
   }
 
   /** Orients the star field: the inertial root's orientation as seen from the player's frame. */
@@ -391,19 +407,22 @@ export class WorldView {
   setCamera(position: Vec3, rotation: Quat): void {
     this.camera.position.copyFrom(v3(position));
     this.camera.rotationQuaternion!.copyFrom(q4(rotation));
-    if (this.flashlight.isEnabled(false)) {
+    if (this.flashlightOn) {
       // Held a little below and to the right of the eye, so the beam reads as a torch's rather than a disc on the view.
       const right = this.camera.getDirection(Vector3.Right());
       const up = this.camera.getDirection(Vector3.Up());
       this.flashlight.position.copyFrom(this.camera.position).addInPlace(right.scaleInPlace(FLASHLIGHT_OFFSET[0])).addInPlace(up.scaleInPlace(FLASHLIGHT_OFFSET[1]));
       this.camera.getDirectionToRef(Vector3.Forward(this.scene.useRightHandedSystem), this.flashlight.direction);
     }
-    this.updateLights();
   }
 
-  /** Switches the player's flashlight, a spotlight from the eye along the view, on or off. */
+  /**
+   * Switches the player's flashlight, a spotlight from the eye along the view, on or off: by its intensity, never by
+   * enabling the light, which would rebuild every material's shaders (see PLAIN_LIGHT_SLOTS).
+   */
   setFlashlight(on: boolean): void {
-    if (this.flashlight.isEnabled(false) !== on) this.flashlight.setEnabled(on);
+    this.flashlightOn = on;
+    this.flashlight.intensity = on ? FLASHLIGHT_INTENSITY : 0;
   }
 
   /**
@@ -509,23 +528,53 @@ function material(scene: Scene, name: string, colour: Color3, emissive = false):
   return m;
 }
 
-/** Room for the fill, the suns and a few frame lights (Babylon's default of 4 would drop some). */
-const MAX_LIGHTS = 4 + MAX_SUN_LIGHTS;
+/** Every light, always on: the fill, the suns, the flashlight, the shadow slot and the plain lamp slots. */
+const MAX_LIGHTS = 1 + MAX_SUN_LIGHTS + 1 + 1 + PLAIN_LIGHT_SLOTS;
+/** The flashlight's intensity while switched on. */
+const FLASHLIGHT_INTENSITY = 4;
+/** `Lamp*` marker lamps' warm colour and highlight. */
+const LAMP_DIFFUSE = new Color3(1, 0.93, 0.82);
+const LAMP_SPECULAR = new Color3(0.3, 0.28, 0.25);
+
+/** A light in a model, as data: where it sits in its frame, its reach, brightness and colour (see updateLights). */
+interface Lamp {
+  frame: string;
+  local: Vector3;
+  range: number;
+  intensity: number;
+  diffuse: Color3;
+  specular: Color3;
+  /** Far plane of its cube shadow map, when it has the shadow slot (frame lights only; 0 for marker lamps). */
+  shadowMaxZ: number;
+}
+
+/** A point light for the light slots: always on, dark until aimed at a lamp (WorldView.updateLights). */
+function createLampSlot(name: string, scene: Scene): PointLight {
+  const light = new PointLight(name, Vector3.Zero(), scene);
+  light.includeOnlyWithLayerMask = NON_BODY_LAYERS;
+  light.intensity = 0;
+  light.falloffType = PointLight.FALLOFF_STANDARD;
+  light.shadowEnabled = false;
+  return light;
+}
+
+/**
+ * The shadow slot's cube shadow map. Only avatars and crates cast in it: the light sits inside the model (in the
+ * ring's hub drum, on the ship's mid floor), so the model's own walls would black out everything it lights. Few
+ * casters also keep the six renders a frame cheap.
+ */
+function createFrameShadows(light: PointLight, camera: Camera): ShadowGenerator {
+  const shadows = new ShadowGenerator(1024, light, true, camera);
+  shadows.usePoissonSampling = true; // PCF has no cube-map path; Poisson softens the 0.1–0.2 m texels at the ring's deck
+  shadows.bias = 0.0003; // of the light's depth range: about 4 cm at the ring's 143 m, a few mm in the ship
+  shadows.normalBias = 0.02;
+  shadows.getShadowMap()!.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; // until a frame light has the slot
+  return shadows;
+}
 /** The flashlight's cone, full angle (rad). */
 const FLASHLIGHT_ANGLE = (90 * Math.PI) / 180;
 /** Where the flashlight is held, from the eye along the view's right and up (m). */
 const FLASHLIGHT_OFFSET = [0.2, -0.25] as const;
-
-/**
- * Where a point light is in the scene now. Its own getAbsolutePosition is only brought up to date while the light is
- * on (when it is bound for drawing), so a lamp switched off would stay wherever it was last lit, or at the origin, and
- * never be chosen again. Lamps and frame lights sit at their parent node's origin, whose position is always current.
- */
-function lightPosition(light: PointLight): Vector3 {
-  const parent = light.parent;
-  if (!(parent instanceof TransformNode)) return light.position;
-  return Vector3.TransformCoordinates(light.position, parent.computeWorldMatrix());
-}
 
 function allowLights(m: Material | null): void {
   if (m && "maxSimultaneousLights" in m && typeof m.maxSimultaneousLights === "number" && m.maxSimultaneousLights < MAX_LIGHTS) {

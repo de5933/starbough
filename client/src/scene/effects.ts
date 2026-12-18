@@ -69,6 +69,30 @@ export const STAR_GLOW = 128;
  */
 export const DISC_MIN_ANGULAR_RADIUS = 0.0012;
 
+/**
+ * How often a lens flare re-tests whether something hides its star (ms). The test is a ray pick through every opaque
+ * model, triangle by triangle where the ray crosses it: each frame, it was a tenth of the frame's work, more on a
+ * planet's 200,000-triangle terrain. Between tests the flare keeps its last answer; at this rate a flare passing
+ * behind a pillar lags it by a few frames.
+ */
+export const FLARE_OCCLUSION_INTERVAL_MS = 80;
+
+/**
+ * Wraps `test` so that it runs at most once per `interval` ms (by `clock`), returning its last answer in between.
+ */
+export function throttled(test: () => boolean, interval: number, clock: () => number = () => performance.now()): () => boolean {
+  let last = -Infinity;
+  let answer = false;
+  return () => {
+    const now = clock();
+    if (now - last >= interval) {
+      answer = test();
+      last = now;
+    }
+    return answer;
+  };
+}
+
 /** A star on the sky: its disc, the disc's material and its lens flare, with the flare's untinted colours. */
 interface StarView {
   disc: Mesh;
@@ -202,5 +226,6 @@ function createFlares(
     [0.06, -1.1, new Color3(0.12, 0.08, 0.14), sprites.ghost],
   ];
   for (const [size, position, color, texture] of flares) new LensFlare(size, position, color, "", system).texture = texture;
+  system._isVisible = throttled(system._isVisible.bind(system), FLARE_OCCLUSION_INTERVAL_MS);
   return system;
 }

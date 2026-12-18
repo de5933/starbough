@@ -15,11 +15,14 @@ public sealed class ConnectionRegistry(ILogger<ConnectionRegistry> logger)
     /// <summary>The ids of the worlds that have clients receiving snapshots.</summary>
     public IReadOnlySet<string> Worlds() => _connections.Values.Select(c => c.World).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
-    public Task BroadcastAsync(ServerMessage message, CancellationToken cancellationToken) => BroadcastAsync(message, null, cancellationToken);
-
-    /// <summary>Sends <paramref name="message"/> to every client in <paramref name="world"/> (null: every client).</summary>
-    public async Task BroadcastAsync(ServerMessage message, string? world, CancellationToken cancellationToken)
+    /// <summary>
+    /// Queues <paramref name="message"/> for every client in <paramref name="world"/> (null: every client), serialised
+    /// once, without waiting on any socket. A client too far behind (see <see cref="ClientConnection.MaxBacklog"/>) is
+    /// dropped: its socket is aborted, which ends its session.
+    /// </summary>
+    public void Broadcast(ServerMessage message, string? world = null)
     {
+        byte[]? payload = null;
         foreach (var connection in _connections.Values)
         {
             if (world is not null && connection.World != world)
@@ -27,14 +30,12 @@ public sealed class ConnectionRegistry(ILogger<ConnectionRegistry> logger)
                 continue;
             }
 
-            try
+            payload ??= Protocol.Serialize(message);
+            if (!connection.Post(payload))
             {
-                await connection.SendAsync(message, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogDebug(ex, "Dropping client {ClientId} after failed send", connection.Id);
+                logger.LogWarning("Dropping client {ClientId}: {Backlog} messages behind", connection.Id, connection.Backlog);
                 Remove(connection);
+                connection.Abort();
             }
         }
     }

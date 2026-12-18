@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glowProfile, radialSprite, ringProfile, SUN_DISTANCE, sunDisc } from "./effects";
+import { glowProfile, radialSprite, ringProfile, SUN_DISTANCE, sunDisc, throttled } from "./effects";
 
 describe("glowProfile", () => {
   it("is full at the centre, zero at and beyond the edge", () => {
@@ -72,5 +72,22 @@ describe("sunDisc", () => {
   it("is null without a direction", () => {
     expect(sunDisc(null, 0.01)).toBeNull();
     expect(sunDisc([0, 0, 0], 0.01)).toBeNull();
+  });
+});
+
+describe("throttled", () => {
+  it("runs the test at most once per interval and repeats its last answer in between", () => {
+    let now = 0;
+    let calls = 0;
+    let truth = true;
+    const test = throttled(() => (calls++, truth), 80, () => now);
+    expect(test()).toBe(true);
+    truth = false;
+    now = 79;
+    expect(test()).toBe(true); // cached
+    expect(calls).toBe(1);
+    now = 80;
+    expect(test()).toBe(false);
+    expect(calls).toBe(2);
   });
 });

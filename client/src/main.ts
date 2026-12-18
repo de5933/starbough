@@ -1,4 +1,5 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
+import { Profiler, profiling } from "./debug/profile";
 import { Controls } from "./input/controls";
 import { add, conjugate, rotate, scale, type Vec3 } from "./math/vec";
 import { ServerConnection, type ConnectionState } from "./net/connection";
@@ -29,6 +30,10 @@ const engine = new Engine(canvas, true);
 const world = new WorldView(engine);
 const controls = new Controls(canvas);
 const snapshots = new SnapshotBuffer();
+const profiler = profiling ? new Profiler(world.scene, engine) : null;
+/** Profile mode only: `?world=<id>&travel=<point>` go there on connecting (for scripted runs). */
+const startAt = profiling ? new URLSearchParams(window.location.search) : null;
+let startedAt = false;
 // After Controls, though it takes its keys in the capture phase anyway, so Enter there never reaches fullscreen.
 const menu = new WorldMenu(document.getElementById("menu") as HTMLDivElement, canvas, {
   send: (message) => connection.send(message),
@@ -88,6 +93,7 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         snapshots.tickRate = message.tickRate;
         menu.setWorld(message);
         loadFrameModels(message);
+        goToStart(message);
         break;
       case "snapshot":
         snapshots.push(message, now());
@@ -99,6 +105,19 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
 });
 connection.connect();
 setInterval(() => connection.send({ type: "ping", clientTime: performance.now() }), 1000);
+
+/** Profile mode: joins `?world=` and travels to `?travel=` once, on the first hellos. */
+function goToStart(h: HelloMessage): void {
+  if (!startAt || startedAt) return;
+  const wanted = startAt.get("world");
+  if (wanted && h.world !== wanted) {
+    connection.send({ type: "joinWorld", world: wanted });
+    return;
+  }
+  startedAt = true;
+  const point = startAt.get("travel");
+  if (point) connection.send({ type: "travel", point });
+}
 
 function loadFrameModels(h: HelloMessage): void {
   for (const frame of h.system.frames) {
@@ -132,6 +151,7 @@ function sendInput(): void {
 setInterval(sendInput, 1000 / 30);
 
 engine.runRenderLoop(() => {
+  profiler?.beginUpdate();
   if (controls.hasPendingAction) sendInput();
   const warpSteps = controls.takeWarpSteps();
   for (const step of warpSteps) connection.send({ type: "timeWarp", step });
@@ -234,7 +254,9 @@ engine.runRenderLoop(() => {
   prompt.style.display = hint ? "block" : "none";
   world.effects.setEnabled(controls.effects);
   world.setFlashlight(controls.flashlight);
+  profiler?.endUpdate();
   world.scene.render();
+  profiler?.endFrame();
 });
 
 window.addEventListener("resize", () => engine.resize());

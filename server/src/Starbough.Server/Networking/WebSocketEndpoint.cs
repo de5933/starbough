@@ -41,6 +41,7 @@ public static class WebSocketEndpoint
         {
             simulation.Enqueue(() => session.World?.World.Remove(session.PlayerId));
             registry.Remove(connection);
+            connection.Abort(); // ends its send loop and fails any send still queued
             logger.LogInformation("Client {ClientId} disconnected", connection.Id);
         }
     }
