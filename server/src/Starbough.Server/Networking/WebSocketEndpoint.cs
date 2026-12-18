@@ -130,6 +130,9 @@ public static class WebSocketEndpoint
                 case SetCourseMessage course when MessageMapping.Id(course.Station) is { } station:
                     simulation.Enqueue(() => session.World?.World.SetCourse(session.PlayerId, station));
                     break;
+                case ResumeMessage resume when MessageMapping.ToResume(resume) is { } spot:
+                    simulation.Enqueue(() => session.World?.World.Resume(session.PlayerId, spot.Frame, spot.Position, spot.Orientation, spot.Facing));
+                    break;
             }
         }
     }

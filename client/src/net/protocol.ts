@@ -3,7 +3,7 @@
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -242,7 +242,19 @@ export interface SetCourseMessage {
   station: string;
 }
 
-export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage | JoinWorldMessage | TravelMessage | SetCourseMessage;
+/**
+ * Puts the player back where the client last saved it (ui/session.ts): body centre `position` in `frame` (the current
+ * world's), body `orientation` and `facing` in its axes. The server refuses unsafe spots, leaving the player put.
+ */
+export interface ResumeMessage {
+  type: "resume";
+  frame: string;
+  position: Vec3;
+  orientation: Quat;
+  facing: Vec3;
+}
+
+export type ClientMessage = PingMessage | InputMessage | TimeWarpMessage | JoinWorldMessage | TravelMessage | SetCourseMessage | ResumeMessage;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);

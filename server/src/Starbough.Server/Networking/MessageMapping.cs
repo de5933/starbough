@@ -58,6 +58,13 @@ public static class MessageMapping
 
     public static TravelPointInfo ToMessage(TravelPoint t) => new(t.Id, t.Name, t.Frame.Id);
 
+    /// <summary>An untrusted resume request as simulation values, or null if malformed (the world checks the spot itself).</summary>
+    public static (string Frame, Vector3d Position, Quaterniond Orientation, Vector3d Facing)? ToResume(ResumeMessage m) =>
+        Id(m.Frame) is { } frame && m.Position is { Length: 3 } p && m.Orientation is { Length: 4 } q && m.Facing is { Length: 3 } f
+            && p.Concat(q).Concat(f).All(double.IsFinite)
+            ? (frame, new Vector3d(p[0], p[1], p[2]), new Quaterniond(q[0], q[1], q[2], q[3]), new Vector3d(f[0], f[1], f[2]))
+            : null;
+
     /// <summary>Clamps and sanitises untrusted input.</summary>
     public static CharacterInput ToInput(InputMessage m)
     {

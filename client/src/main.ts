@@ -10,6 +10,7 @@ import { VelocityMarkers } from "./scene/velocity";
 import { WorldView } from "./scene/world";
 import { autopilotPanel, pickStation } from "./ui/autopilot";
 import { Notice, rcsNotice, warpAtLimit, warpNotice } from "./ui/notices";
+import { loadSession, saveSession, SESSION_SAVE_INTERVAL, type Session } from "./ui/session";
 import { WorldMenu } from "./ui/worldMenu";
 import { bodiesUnderfoot, bodyImpostors } from "./world/bodies";
 import { ORIGIN, relativePose, rootPoses, rotationBetween, type Pose } from "./world/frames";
@@ -53,6 +54,55 @@ window.addEventListener("keydown", (e) => {
   const station = pickStation(stations, snapshots.latest?.autopilots.find((a) => a.frame === ship), Number(digit[1]));
   if (station) connection.send({ type: "setCourse", station });
 });
+
+// The toggles as last saved (see ui/session.ts).
+const savedSession = loadSession();
+if (savedSession) {
+  const t = savedSession.toggles;
+  controls.labels = t.labels;
+  controls.orbits = t.orbits;
+  controls.flashlight = t.flashlight;
+  controls.effects = t.effects;
+  controls.zoom = Math.max(0, t.zoom);
+  controls.thrust = t.thrust;
+  axes.global = t.systemAxes;
+}
+
+/** The session to save now: the toggles, and where the player is once in a world. */
+function currentSession(): Session {
+  const session: Session = {
+    version: 1,
+    saved: Date.now(),
+    toggles: {
+      labels: controls.labels,
+      orbits: controls.orbits,
+      flashlight: controls.flashlight,
+      effects: controls.effects,
+      systemAxes: axes.global,
+      zoom: controls.zoom,
+      thrust: controls.thrust,
+    },
+  };
+  // Not yet put back where it was saved: keep that place rather than the spawn the server starts us at.
+  if (resumeAt) {
+    session.place = resumeAt;
+    return session;
+  }
+  const self = hello ? snapshots.latest?.entities.find((e) => e.id === hello!.playerId) : undefined;
+  if (hello && self && viewFrame === self.frame) {
+    session.place = {
+      world: hello.world,
+      frame: self.frame,
+      position: self.position,
+      orientation: self.orientation,
+      facing: self.facing ?? view,
+      view,
+      viewUp: cameraUp,
+    };
+  }
+  return session;
+}
+setInterval(() => saveSession(currentSession()), SESSION_SAVE_INTERVAL);
 
 let state: ConnectionState = "connecting";
 let hello: HelloMessage | null = null;
@@ -108,6 +158,7 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         menu.setWorld(message);
         loadFrameModels(message);
         goToStart(message);
+        resume(message);
         break;
       case "snapshot":
         snapshots.push(message, now());
@@ -132,6 +183,30 @@ function goToStart(h: HelloMessage): void {
   const point = startAt.get("travel");
   if (point) connection.send({ type: "travel", point });
 }
+
+/** Where to put the player back on connecting (the saved session's place), until done or given up on. */
+let resumeAt = profiling ? undefined : savedSession?.place;
+
+/**
+ * On the first hello: back to the saved place. In another world, join that one first (its hello comes back here);
+ * a world the server no longer has, or a refusal, leaves the player at the spawn.
+ */
+function resume(h: HelloMessage): void {
+  const place = resumeAt;
+  if (!place) return;
+  if (h.world !== place.world) {
+    if (h.worlds.some((w) => w.id === place.world) && !joiningSaved) {
+      joiningSaved = true;
+      connection.send({ type: "joinWorld", world: place.world });
+      return;
+    }
+    resumeAt = undefined;
+    return;
+  }
+  resumeAt = undefined;
+  connection.send({ type: "resume", frame: place.frame, position: place.position, orientation: place.orientation, facing: place.facing });
+}
+let joiningSaved = false;
 
 function loadFrameModels(h: HelloMessage): void {
   for (const frame of h.system.frames) {

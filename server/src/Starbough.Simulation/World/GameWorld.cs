@@ -147,6 +147,12 @@ public sealed class GameWorld : IDisposable
             facing = Level(wanted, up) ?? Orthogonal(up);
         }
 
+        Place(player, to, centre, up, facing);
+    }
+
+    /// <summary>Sets a player (its body already removed from its old space) down in <paramref name="to"/>: upright, at rest, facing that way, its view snapped to it.</summary>
+    private void Place(Player player, FrameSpace to, Vector3d centre, Vector3d up, Vector3d facing)
+    {
         player.Crouching = false;
         player.Body = AddCharacter(to, centre, up);
         player.Frame = to.Frame;
@@ -159,6 +165,49 @@ public sealed class GameWorld : IDisposable
         player.InputFrame = null;
         player.Look = player.Facing = facing;
         player.LastTeleport = new TeleportView((player.LastTeleport?.Seq ?? 0) + 1, facing);
+    }
+
+    /// <summary>Farthest a resumed player may be from its frame's origin (m): beyond, single-precision physics is too coarse.</summary>
+    public const double ResumeReach = 100_000;
+
+    /// <summary>
+    /// Puts the player back where a client saved it: its body centre at <paramref name="centre"/> in
+    /// <paramref name="frame"/>, at rest there, standing up against the local gravity (in none, upright as
+    /// <paramref name="orientation"/> had it) and facing along <paramref name="facing"/> levelled. Like fast travel it lets
+    /// go of what it holds and of any ladder or seat. Refused (false) for an unknown player, a frame that is not
+    /// walkable, a point too far out, outside the frame's bounds or inside something solid.
+    /// </summary>
+    public bool Resume(string playerId, string frame, Vector3d centre, Quaterniond orientation, Vector3d facing)
+    {
+        if (!_entities.TryGetValue(playerId, out var e) || e is not Player player || !_spaces.TryGetValue(frame, out var to)
+            || !IsFinite(centre) || centre.Length > ResumeReach || !to.Layout.Owns(centre) || InsideSolid(to, centre, player))
+        {
+            return false;
+        }
+
+        var savedUp = orientation.LengthSquared is > 0.5 and < 2 ? orientation.Normalized().Rotate(Vector3d.UnitY) : Vector3d.UnitY;
+        var up = UpAt(to, centre) ?? savedUp;
+        var heading = (IsFinite(facing) ? Level(facing, up) : null) ?? Orthogonal(up);
+        var from = _spaces[player.Frame.Id];
+        if (player.Carrying is { } held)
+        {
+            Release(held, from);
+        }
+
+        from.Physics.Remove(player.Body);
+        Place(player, to, centre, up, heading);
+        return true;
+    }
+
+    private static bool IsFinite(Vector3d v) => double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
+
+    /// <summary>Whether a standing body centred at <paramref name="centre"/> would start inside a collider: any short probe from it hits at once.</summary>
+    private bool InsideSolid(FrameSpace space, Vector3d centre, Player player)
+    {
+        Vector3d[] probes = [Vector3d.UnitX, -Vector3d.UnitX, Vector3d.UnitY, -Vector3d.UnitY, Vector3d.UnitZ, -Vector3d.UnitZ];
+        var reach = Settings.Radius;
+        var ignore = ReferenceEquals(space.Frame, player.Frame) ? new[] { player.Body } : [];
+        return probes.Any(d => space.Physics.RayCast(centre, d, reach, ignore) is { Distance: < 1e-3 });
     }
 
     /// <summary>From <paramref name="centre"/> toward the point's <c>faceToward</c> frame's origin now, or null.</summary>

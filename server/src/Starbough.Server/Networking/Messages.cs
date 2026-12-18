@@ -141,6 +141,7 @@ public sealed record PongMessage(double ClientTime, double ServerTime) : ServerM
 [JsonDerivedType(typeof(JoinWorldMessage), "joinWorld")]
 [JsonDerivedType(typeof(TravelMessage), "travel")]
 [JsonDerivedType(typeof(SetCourseMessage), "setCourse")]
+[JsonDerivedType(typeof(ResumeMessage), "resume")]
 public abstract record ClientMessage;
 
 public sealed record PingMessage(double ClientTime) : ClientMessage;
@@ -188,9 +189,16 @@ public sealed record TravelMessage(string Point) : ClientMessage;
 /// <summary>From the pilot's seat of a self-flying ship: fly to <c>station</c> (a frame id among the ship's stations). Ignored otherwise.</summary>
 public sealed record SetCourseMessage(string Station) : ClientMessage;
 
+/// <summary>
+/// Puts the player back where the client last saved it (a browser cookie): body centre <c>position</c> in
+/// <c>frame</c> (the current world's), body <c>orientation</c> and <c>facing</c> in its axes. The server refuses a spot
+/// that is not walkable, far out, outside the frame's bounds or inside something solid, and the player stays put.
+/// </summary>
+public sealed record ResumeMessage(string Frame, double[] Position, double[] Orientation, double[] Facing) : ClientMessage;
+
 public static class Protocol
 {
-    public const int Version = 16;
+    public const int Version = 17;
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

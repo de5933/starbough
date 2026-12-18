@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 16,
+  protocolVersion: 17,
   playerId: "player-abc",
   world: "sample",
   worlds: [
