@@ -18,6 +18,7 @@ export const KEYBINDINGS: readonly (readonly [keys: string, action: string])[] =
   ["Wheel", "zoom (all the way in: first person)"],
   ["V", "first / third person"],
   [", / .", "time warp slower / faster (1× to 100×, for everyone)"],
+  ["H", "flashlight on / off"],
   ["P", "graphical effects on / off"],
   [";", "labels on planets, moons and stars on / off"],
   ["O", "orbit lines on / off"],

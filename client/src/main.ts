@@ -233,6 +233,7 @@ engine.runRenderLoop(() => {
   prompt.textContent = hint;
   prompt.style.display = hint ? "block" : "none";
   world.effects.setEnabled(controls.effects);
+  world.setFlashlight(controls.flashlight);
   world.scene.render();
 });
 

@@ -67,13 +67,13 @@ public static class AsteroidLayout
     /// How far the Safford arc-module reaches from its hub: radially (deck, ballast) and along its axis toward
     /// the pier (half the deck width plus the shell and its bounds' reach); see RingLayout.
     /// </summary>
-    public const float ArcReach = 125f, ArcHalfDepth = 10.5f;
+    public const float ArcReach = 135f, ArcHalfDepth = 11.75f;
 
     /// <summary>Clear space between the highest rock and the arc's lowest swept point (m).</summary>
     public const float ArcClearance = 35f;
 
-    /// <summary>The pier's top sits this far from the hub, toward the rock: just past the arc's bounds (local z 10.5).</summary>
-    public const float PierTopFromHub = 11.5f;
+    /// <summary>The pier's top sits this far from the hub, toward the rock: just past the arc's bounds (local z 11.75).</summary>
+    public const float PierTopFromHub = 13f;
 
     /// <summary>The rock's bounds reach this far above its highest point, and this far past its other faces.</summary>
     public const float BoundsTop = 20f, BoundsMargin = 30f;
@@ -335,7 +335,7 @@ public static class AsteroidLayout
         markers.Add(new MarkerNode("Hub", hub, hubOrientation));
 
         // Bounds: round the rock (in the anchor's axes), stopping BoundsTop above its highest point, well under the
-        // arc; and up the pier, overlapping the arc's bounds (local z 10.5) by 0.2 m.
+        // arc; and up the pier, overlapping the arc's bounds (local z 11.75) by 0.2 m.
         var heights = vertices.Select(Height).ToList();
         var eastExtent = vertices.Select(v => Vector3.Dot(v - site, east)).ToList();
         var northExtent = vertices.Select(v => Vector3.Dot(v - site, north)).ToList();

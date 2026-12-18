@@ -14,7 +14,7 @@ Source: the setting bible, repo `de5933/fallen-branch`:
 - Each body is on a **circular orbit** (`"orbit": {}`, `docs/architecture.md`, Orbits) at its **semi-major axis** about its primary, clockwise seen from stellar north (+Z), starting at a **placeholder phase angle** in the orbital (XY) plane of the system frame. Moons orbit their planet's frame, Safford's hosts their planet (Enlil's, the white dwarf). **Eccentricities and inclinations are ignored** (all bodies lie in the XY plane).
 - Binary systems (Danu, Enlil) put the barycentre at the origin, star A on +X and star B on −X. The stars orbit it together, each at d·m_other/M from it (so the bible's barycentric distances shift a little to suit the masses: Danu A 156.2 AU and B 499.8 AU, Enlil A 15.46 AU and B 14.10 AU), with gm = G·m_other³/M², which gives the two-body period (Danu ~16,400 years, Enlil ~141 years). The planets are children of the star they orbit.
 - Ereshkigal is tidally locked (canon): its ground is a child frame, `ereshkigal-surface`, spinning once per orbit (~20.4 h), so the settlement keeps its place on the night side.
-- Safford, in every system: a non-rotating, walkable open-space frame `safford` (no model) 5 km above its host body's surface (at Enlil, on the host's pier instead: below), north (+Z) and a little sunward of it, so the host fills the view below (through the south side-wall windows) and stays clear of the host planet. Its child is the rotating habitat (`ring-b` or `arc-module`), spinning about +Z at ω = 0.20944 rad/s (2.000 rpm): ω²r = 4.904 m/s² = 0.500 g at the 111.8 m deck. The host body is an occluding `body` only.
+- Safford, in every system: a non-rotating, walkable frame `safford` standing on its host body, north (+Z) and a little sunward, its +Z down toward the host, carrying the anchor model (rafts, pier, bridge, gate chambers; at Enlil, the host's own model: below). Its children are the rotating habitats, spinning about +Z at ω = ±0.20944 rad/s (2.000 rpm): ω²r = 4.904 m/s² = 0.500 g at the 111.8 m inner wall, 0.52 g on deck 0's floor at 115.8 m. Branch wings: the `arc-module` and its counter-rotating `counterweights` 38.5 m further up the axis. Nova Reach: Ring A and its twin, Ring B and its twin, Ring C and its twin, alternating spin, along the spine. The host body is an occluding `body` only.
 - Fast travel (`travelPoints`): Safford's deck (`Spawn` marker), open space 25 m north of the hub on the spin axis, facing the docking port, and a viewpoint near each notable body. A viewpoint is its own walkable open-space frame (`<body>-view`, child of the body), three body radii from the centre (the body spans ~39° of the view), starting on the sunlit side (the sunward direction turned 40° about +Z and raised 20° north) and orbiting the body on a circle inclined 20°, so it floats in free fall and comes round to the night side too; you arrive facing the body (`faceToward`). Ereshkigal's two viewpoints instead hang at its L1 and L2 points on the tidally locked surface frame (19,340 km sunward, 19,452 km anti-sunward), where everything cancels: the day side, or the night side with the planet eclipsing the white dwarf, for good.
 - At Danu's ~155 AU from the origin, doubles still resolve ~3 mm in root coordinates; physics stays in frame coordinates.
 
@@ -50,8 +50,8 @@ Distances from the primary; phase = angle in the XY plane from +X (placeholder t
 | `goibniu` | gas giant | 73,424.5 km | 5.13 AU, phase 45° |
 | `safford-host` | Goibniu's dwarf moon (Safford's host) | 15 km | 130,000 km from Goibniu, 60° from its sunward direction |
 
-Station: `safford` → `ring-b` (`models/safford-ring.glb`): a full ring, as Ring B is the network's first full ring.
-Travel points: Safford Ring B deck; open space by the hub; Goibniu; Nova Reach I; Nova Reach II.
+Station: `safford` (`models/safford-nova-reach-anchor.glb`, 123.75 m above the host) → `ring-a` / `ring-a2` (`safford-ring-a.glb`, at z 38.5 / 77), `ring-b` / `ring-b2` (`safford-ring-b.glb`, 0 / −38.5), `ring-c` / `ring-c2` (`safford-ring-c.glb`, −110.75 / −216.75); each pair counter-rotates. Ring D's skeleton is part of the anchor model.
+Travel points: Safford Ring B deck; Ring A deck; Ring C concourse; Ring D's works; the gate; inside the spine by Ring B's hub; Goibniu; Nova Reach I; Nova Reach II.
 
 ### Danu (`danu.system.json`)
 
@@ -69,8 +69,8 @@ Travel points: Safford Ring B deck; open space by the hub; Goibniu; Nova Reach I
 | `mannannan-ii`, `mannannan-iii` | moons | 370.5, 380.0 km | 420,000, 460,000 km |
 | `safford-host` | Safford Danu's dedicated host moon | 31.5 km | 590,000 km |
 
-Station: `safford` → `arc-module` (`models/safford-danu.glb`, 66.1 m / 33.9° arc).
-Travel points: Safford Danu deck; open space by the hub; Mannannán; Boann; Lugh; Danu d; Danu f.
+Station: `safford` (`models/safford-danu-anchor.glb`) → `arc-module` (`models/safford-danu.glb`, 66.1 m / 33.9° arc) and `counterweights`.
+Travel points: Safford Danu deck; inside the hub; the gate; Mannannán; Boann; Lugh; Danu d; Danu f.
 
 ### Obatala (`obatala.system.json`)
 
@@ -86,8 +86,8 @@ Travel points: Safford Danu deck; open space by the hub; Mannannán; Boann; Lugh
 | `obatala-h`, `obatala-i` | icy dwarfs | 1,348.7, 1,212.1 km | 26.13 AU phase 10°, 32.67 AU phase 215° |
 | `aganju` | Olokun's captured moon (Safford's host) | 12.5 km | 25,000 km from Olokun (its semi-major axis) |
 
-Station: `safford` → `arc-module` (`models/safford-obatala.glb`, 39.7 m / 20.3° arc).
-Travel points: Safford Obatala deck; open space by the hub; Olokun; Yemoja; Obatala f; Obatala e.
+Station: `safford` (`models/safford-obatala-anchor.glb`) → `arc-module` (`models/safford-obatala.glb`, 39.7 m / 20.3° arc) and `counterweights`.
+Travel points: Safford Obatala deck; inside the hub; the gate; Olokun; Yemoja; Obatala f; Obatala e.
 
 ### Enlil (`enlil.system.json`)
 
@@ -99,23 +99,23 @@ Travel points: Safford Obatala deck; open space by the hub; Olokun; Yemoja; Obat
 | `safford-host` | Safford's rubble-pile host (`models/enlil-host.glb`, mascon gravity) | 1.8 × 1.45 × 1.25 km (body sphere 1,136 m, inside the rock) | 0.05 AU from A, phase 120° (0.036 AU from Ereshkigal) |
 
 Ereshkigal has a point mass (GM 1.594 × 10¹⁴ m³/s², 9.29 m/s² at the surface; on the pad 9.23, less the spin and the white dwarf's tide) and the settlement's site, `ereshkigal-site` (`models/ereshkigal-site.glb`), on the night side 33° from the antistellar point (Infrastructure §3: deep night side, intermediate zone; the planet hides Enlil A, 57° under the horizon). Cut-and-cover, nothing above ground but the landing pad (floodlight towers, beacons) and the radiator fields (canon ~104,000 m² in several spread-out fields; here 4 × 8 panels of 160 × 20 m = 102,400 m²). A ramp leads down to the habitation block's top level (canon: communal/civic), modelled as one 24 m hall under 3.1 m of cover.
-Station: `safford` → `arc-module` (`models/safford-enlil.glb`, 22.0 m / 11.3° arc), anchored on the host: `safford` sits on the host model's `Hub` marker at the top of the habitat anchor's pier (canon: two anchor clusters joined by a bridge, wide pier rafts on a rubble pile), its +Z (the docking port) down the pier, high enough that the arc sweeps 35 m clear of the highest rock. The gate anchor is a raft with a gate chamber 320 m off, joined by a bridge.
+Station: `safford` → `arc-module` (`models/safford-enlil.glb`, 22.0 m / 11.3° arc) and `counterweights`, anchored on the host: `safford` sits on the host model's `Hub` marker at the top of the habitat anchor's pier (canon: two anchor clusters joined by a bridge, wide pier rafts on a rubble pile), its +Z (the docking port) down the pier, high enough that the arc sweeps 35 m clear of the highest rock. The gate anchor is a raft with a gate chamber 320 m off, joined by a bridge.
 Travel points: Safford Enlil deck; open space by the hub; the anchor raft on the host; the settlement's landing pad and civic hall; Ereshkigal's sunlit side; Ereshkigal's night side (where the settlement is; the planet eclipses the white dwarf there).
 
 ## Safford habitat models
 
-Generated by `server/tools/Starbough.ContentTool` (`RingLayout` with `RingParameters.Safford` / `SaffordArc(degrees)`): one deck at 111.8 m, 5 m high, 20 m wide, glazed ceiling, side-wall windows, glass floor panes, hub drum (12 m radius) with the north docking port and its ladder, one spoke with a ladder at +Y. Arc-modules: an odd number of ~3° deck segments centred on the spoke (Danu 13, Obatala 7, Enlil 5), closed end bulkheads, one floor pane, a co-rotating ballast block (8 m cube) on a truss opposite the spoke, bounds round the arc and along the hub-to-ballast spine.
+Generated by `server/tools/Starbough.ContentTool` (`SaffordLayout`, `AnchorLayout`): see `content/README.md`. Deck k's floor is at 111.8 + 4.5(k + 1) − 0.5 m; the tube's half-width at radius r follows the circle of minor radius 4.5n/2 (n decks), no narrower than 3 m. Arc-modules: an odd number of ~3° segments centred on the spoke (Danu 13, Obatala 7, Enlil 5), a co-rotating ballast block on a truss opposite at the tube's centre radius; the counterweights model carries two matching blocks opposite each other. Lifts are hatches with ladders.
 
 ## Placeholders, not canon
 
 Chosen to make the worlds work; the bible has no value (TBD) or only a range:
 
 - **Every phase angle** (where each body is along its orbit) and so every body-to-body distance other than to its primary. Eccentricities and inclinations ignored.
-- **Nova Reach**: Safford's dwarf moon's radius (15 km) and orbit (130,000 km from Goibniu, just outside the ring's 113,800 km outer edge; canon says only "close orbit, outside the ring system"). Sat-39 Nova Reach's own moon and Structure 4 / Ring D are not modelled.
+- **Nova Reach**: Safford's dwarf moon's radius (15 km) and orbit (130,000 km from Goibniu, just outside the ring's 113,800 km outer edge; canon says only "close orbit, outside the ring system"). Sat-39 Nova Reach's own moon and Structure 4 are not modelled; Ring D is a skeleton.
 - **Obatala**: Olokun at 9.5 AU (canon ~9–10 AU); Aganju's radius 12.5 km (canon ~10–15 km), placed at its 25,000 km semi-major axis (e = 0.3 ignored). Obatala f I and II (no data) are not modelled.
 - **Ereshkigal's settlement**: the site's exact place, the terrain (cratered rolling ground, procedural), the layout (pad 170 m north of the entrance, four radiator fields, one ramp, a single hall standing in for the 140 m, five-level habitation block; the industrial complex and reactor building, with their tunnels, not modelled).
 - **Enlil**: the rubble pile's size and shape (a lumpy, cratered 1.8 × 1.45 × 1.25 km ellipsoid, mean radius ~1.5 km), its density (2,000 kg/m³, so GM 1,487 m³/s² and surface gravity ~0.7 mm/s²: canon only says negligible), the anchors' layout (raft sizes, pier, a single gate chamber, bridge) and its phase 20° ahead of Ereshkigal (chosen so Ereshkigal never eclipses the white dwarf from the station; separation 0.036 AU, canon ~0.035 AU). Enlil c/d and the debris ring are not modelled.
-- **Safford stations**: Nova Reach, Danu and Obatala float 5 km from the host body's surface, north and slightly sunward of it (canon: anchored into the host body), fixed to the host as it orbits; Enlil's is anchored (above). One 20 m deck at 111.8 m instead of the canon's 5-deck tube (decks at 114–132 m, minor radius 11.25 m). Ring B is modelled alone: Rings A, C, D and Ring B's counter-rotating twin are not. Arc-modules have the co-rotating ballast but not the counter-rotating ballast pair. Hub radius, deck width, ballast size and window layout are engine placeholders. No gate anchor, bridge or gate chambers except at Enlil.
+- **Safford stations**: the anchors' layout (raft sizes, pier, bridge length, chamber housings), hub radius and length, ballast size and truss, window and lamp spacing, spawn and chairs. The host bodies have no collider: the rafts and bridge are the walkable ground. The counter-rotating frames are not walkable (looked at only). Floor area runs ~5% under canon's 40 m² per resident (the polygon hull). Ring C's six spokes and Ring D's 150° of skeleton are engine choices. Nova Reach's stack along the spine (ring spacing 38.5 m, Ring C's pair beyond Ring B's) is ours.
 - **Travel points**: which bodies get one, and every viewpoint's distance (three radii), starting direction and orbit.
 - **Not modelled**: Goibniu's and Mannannán's rings (no ring bodies yet), atmospheres, and the galaxies' background skies.
 - **Luminosities** are derived (above), not stated in the bible.

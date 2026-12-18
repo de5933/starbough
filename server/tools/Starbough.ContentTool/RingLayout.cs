@@ -25,31 +25,6 @@ public sealed record RingParameters(
         DeckRadius: 100, DeckWidth: 12, DeckHeight: 5, DeckSegments: 120,
         HubRadius: 12, HubLength: 12, HubSegments: 24,
         SpokeAngleDegrees: 90, SpokeDepth: 3, SpawnAngleDegrees: 84);
-
-    /// <summary>
-    /// Fallen Branch's Safford network standard: 0.5 g at 111.8 m from 2.000 rpm (ω²r = 4.904 m/s²). One deck,
-    /// 20 m wide (the canon 5-deck tube is 22.5 m across at its widest), in place of the canon's stack of decks.
-    /// </summary>
-    public static readonly RingParameters Safford = Default with { DeckRadius = 111.8f, DeckWidth = 20 };
-
-    /// <summary>
-    /// A Safford arc-module spanning <paramref name="arcDegrees"/>: the smallest odd number of segments no wider
-    /// than about 3° (so the spoke sits on the middle one), one floor pane, and the spawn two segments
-    /// antispinward of the spoke, facing it.
-    /// </summary>
-    public static RingParameters SaffordArc(float arcDegrees)
-    {
-        var segments = (int)MathF.Ceiling(arcDegrees / 3f);
-        segments += 1 - segments % 2;
-        var step = arcDegrees / segments;
-        return Safford with
-        {
-            ArcDegrees = arcDegrees,
-            DeckSegments = segments,
-            SpawnAngleDegrees = Safford.SpokeAngleDegrees - 2 * step,
-            FloorWindowCount = 1,
-        };
-    }
 }
 
 /// <summary>

@@ -13,7 +13,7 @@ public class SeatModelTests
     {
         { "ship.glb", 4 },
         { "ring.glb", 3 },
-        { "safford-ring.glb", 3 },
+        { "safford-ring-b.glb", 3 },
         { "safford-danu.glb", 3 },
         { "safford-obatala.glb", 3 },
         { "safford-enlil.glb", 3 },

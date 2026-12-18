@@ -4,6 +4,7 @@ import type { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { CascadedShadowGenerator } from "@babylonjs/core/Lights/Shadows/cascadedShadowGenerator";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
@@ -28,6 +29,7 @@ import type { Starlight } from "../world/sunlight";
 import { BodyView, NON_BODY_LAYERS } from "./bodies";
 import { Avatar, AvatarFactory } from "./avatars";
 import { Effects } from "./effects";
+import { mergeModel } from "./mergeModel";
 import {
   chooseLights,
   LAMP_RANGE,
@@ -86,6 +88,8 @@ export class WorldView {
   /** Every point light: frame lights and models' lamps. Only the nearest few in range are on (updateLights). */
   private pointLights: PointLight[] = [];
   private readonly fill: HemisphericLight;
+  /** The player's flashlight (H): follows the camera, off until switched on. Kept across worlds. */
+  private readonly flashlight: SpotLight;
   private readonly frameShadows = new Map<string, ShadowGenerator>();
   /** Avatar and crate meshes: they cast in every shadow map, the frame lights' included. */
   private entityCasters: AbstractMesh[] = [];
@@ -115,6 +119,18 @@ export class WorldView {
     fill.groundColor = new Color3(0.25, 0.25, 0.3);
     fill.specular = Color3.Black(); // a fill has no highlight
     fill.includeOnlyWithLayerMask = NON_BODY_LAYERS; // planets' night sides stay dark
+
+    // A torch beam: warm-white, bright in the middle and fading smoothly (cos^16: half strength ~17° off the axis, all
+    // but gone by the 90° cone's edge, so no rim), reaching ~40 m.
+    // No shadows (it shines from beside the eye).
+    this.flashlight = new SpotLight("flashlight", Vector3.Zero(), new Vector3(0, 0, -1), FLASHLIGHT_ANGLE, 16, scene);
+    this.flashlight.diffuse = new Color3(1, 0.96, 0.88);
+    this.flashlight.specular = new Color3(0.4, 0.38, 0.35);
+    this.flashlight.intensity = 4;
+    this.flashlight.range = 40;
+    this.flashlight.falloffType = PointLight.FALLOFF_STANDARD;
+    this.flashlight.includeOnlyWithLayerMask = NON_BODY_LAYERS;
+    this.flashlight.setEnabled(false);
 
     for (let i = 0; i < MAX_SUN_LIGHTS; i++) {
       const light = new DirectionalLight(`sun-${i}`, new Vector3(0, 0, -1), scene);
@@ -164,13 +180,12 @@ export class WorldView {
     for (const node of lampNodes) this.addLamp(frameId, node);
     for (const mesh of meshes) {
       if (!mesh.parent) mesh.parent = parent; // the loader's __root__
+      if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) mesh.isVisible = false;
+    }
+    // One mesh per material: a station is tens of thousands of boxes (see mergeModel).
+    for (const mesh of mergeModel(this.scene, `model-${frameId}`, parent, meshes)) {
       mesh.renderingGroupId = WORLD_GROUP;
-      if (HIDDEN_SUFFIXES.some((suffix) => mesh.name.endsWith(suffix))) {
-        mesh.isVisible = false;
-        continue;
-      }
       allowLights(mesh.material);
-      if (!mesh.getTotalVertices()) continue; // the loader's empty root and marker nodes
       if (mesh.material instanceof PBRMaterial && mesh.material.name.endsWith("Glow")) {
         // Lamp heads and beacons: lit from within, bright enough to bloom.
         mesh.material.emissiveColor = mesh.material.albedoColor.scale(2);
@@ -229,8 +244,8 @@ export class WorldView {
     const suns = this.suns.filter((s) => s.light.isEnabled(false)).length;
     const camera = this.camera.position;
     const on = chooseLights(
-      this.pointLights.map((l) => ({ distance: Vector3.Distance(l.getAbsolutePosition(), camera), range: l.range })),
-      MAX_LIGHTS - 1 - suns,
+      this.pointLights.map((l) => ({ distance: Vector3.Distance(lightPosition(l), camera), range: l.range })),
+      MAX_LIGHTS - 1 - suns - (this.flashlight.isEnabled(false) ? 1 : 0),
     );
     this.pointLights.forEach((light, i) => {
       if (light.isEnabled(false) !== on[i]) light.setEnabled(on[i]);
@@ -373,7 +388,19 @@ export class WorldView {
   setCamera(position: Vec3, rotation: Quat): void {
     this.camera.position.copyFrom(v3(position));
     this.camera.rotationQuaternion!.copyFrom(q4(rotation));
+    if (this.flashlight.isEnabled(false)) {
+      // Held a little below and to the right of the eye, so the beam reads as a torch's rather than a disc on the view.
+      const right = this.camera.getDirection(Vector3.Right());
+      const up = this.camera.getDirection(Vector3.Up());
+      this.flashlight.position.copyFrom(this.camera.position).addInPlace(right.scaleInPlace(FLASHLIGHT_OFFSET[0])).addInPlace(up.scaleInPlace(FLASHLIGHT_OFFSET[1]));
+      this.camera.getDirectionToRef(Vector3.Forward(this.scene.useRightHandedSystem), this.flashlight.direction);
+    }
     this.updateLights();
+  }
+
+  /** Switches the player's flashlight, a spotlight from the eye along the view, on or off. */
+  setFlashlight(on: boolean): void {
+    if (this.flashlight.isEnabled(false) !== on) this.flashlight.setEnabled(on);
   }
 
   /**
@@ -481,6 +508,21 @@ function material(scene: Scene, name: string, colour: Color3, emissive = false):
 
 /** Room for the fill, the suns and a few frame lights (Babylon's default of 4 would drop some). */
 const MAX_LIGHTS = 4 + MAX_SUN_LIGHTS;
+/** The flashlight's cone, full angle (rad). */
+const FLASHLIGHT_ANGLE = (90 * Math.PI) / 180;
+/** Where the flashlight is held, from the eye along the view's right and up (m). */
+const FLASHLIGHT_OFFSET = [0.2, -0.25] as const;
+
+/**
+ * Where a point light is in the scene now. Its own getAbsolutePosition is only brought up to date while the light is
+ * on (when it is bound for drawing), so a lamp switched off would stay wherever it was last lit, or at the origin, and
+ * never be chosen again. Lamps and frame lights sit at their parent node's origin, whose position is always current.
+ */
+function lightPosition(light: PointLight): Vector3 {
+  const parent = light.parent;
+  if (!(parent instanceof TransformNode)) return light.position;
+  return Vector3.TransformCoordinates(light.position, parent.computeWorldMatrix());
+}
 
 function allowLights(m: Material | null): void {
   if (m && "maxSimultaneousLights" in m && typeof m.maxSimultaneousLights === "number" && m.maxSimultaneousLights < MAX_LIGHTS) {

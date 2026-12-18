@@ -35,7 +35,7 @@ public class FallenBranchSystemsTests
         var system = Load(world);
         Assert.Equal(Array.IndexOf(["nova-reach", "danu", "obatala", "enlil"], world) + 1, system.Order);
         Assert.Equal("Spawn", system.Spawn!.Marker);
-        Assert.InRange(system.TravelPoints.Count, 4, 8);
+        Assert.InRange(system.TravelPoints.Count, 4, 10);
         Assert.Equal("safford-deck", system.TravelPoints[0].Id);
         Assert.Equal(system.Spawn.Frame, system.TravelPoints[0].Frame);
     }
@@ -56,8 +56,13 @@ public class FallenBranchSystemsTests
             }
             else
             {
-                // Open space: no model to stand in, nothing to collide with, and outside every body.
-                Assert.Null(frame.Model);
+                // Open space: clear of the frame's own structure (a station's spine or anchors), and outside every body.
+                if (frame.Model is { } own)
+                {
+                    var local = Vec(point.Position!);
+                    Assert.DoesNotContain(ModelLayout.Load(Path.Combine(ContentPaths.Root(), own)).Colliders, c => c.Contains(local));
+                }
+
                 var at = FrameKinematics.Of(system.Frames[point.Frame], 0).ToRoot(new KinematicState(Vec(point.Position!), Vector3d.Zero)).Position;
                 foreach (var (id, entry) in system.Entries.Where(e => e.Value.Body is not null))
                 {
@@ -69,7 +74,7 @@ public class FallenBranchSystemsTests
                     }
                     else
                     {
-                        Assert.True((at - RootPosition(system, id)).Length > entry.Body!.Radius + 1000, $"{point.Id} is inside or on {id}");
+                        Assert.True((at - RootPosition(system, id)).Length > entry.Body!.Radius + 10, $"{point.Id} is inside or on {id}"); // stations stand on their hosts
                     }
                 }
             }
@@ -254,16 +259,17 @@ public class FallenBranchSystemsTests
         Relative(2 * Math.PI * 2.000 / 60, omega.Length, 1e-4); // 2.000 rpm
         Relative(0.5 * StandardG, omega.Length * omega.Length * 111.8, 0.005);
 
-        // The habitat hangs off an open-space station frame: a few km above its host body, or, on a host with a model
-        // of its own (Enlil's rubble pile), on the host's pier (AsteroidModelTests) and outside the host's body sphere.
+        // The habitat hangs off a walkable station frame anchored on its host (Infrastructure §2.1): its hub stands on
+        // a pier over the host's surface (the anchor model's raft), or, on a host with a model of its own (Enlil's
+        // rubble pile), on the host's pier (AsteroidModelTests) and outside the host's body sphere.
         var station = system.Frames[system.Spawn.Frame].Parent!;
         Assert.True(system.Entries[station.Id].Walkable);
-        Assert.Null(system.Entries[station.Id].Model);
         var host = station.Parent!.Id;
         var clearance = Distance(system, station.Id, host) - Radius(system, host);
         if (system.Entries[host].Model is null)
         {
-            Assert.InRange(clearance, 2 * Km, 10 * Km);
+            Assert.NotNull(system.Entries[station.Id].Model);
+            Assert.InRange(clearance, 40, 200);
         }
         else
         {
@@ -288,8 +294,9 @@ public class FallenBranchSystemsTests
         Assert.True(s.Player!.Grounded);
         Assert.Equal(CharacterMode.Walking, s.Player.Mode);
         var axis = Math.Sqrt(s.Position.X * s.Position.X + s.Position.Y * s.Position.Y);
-        Assert.InRange(axis, 111.8 - 0.95, 111.8 - 0.85); // capsule centre above the deck
-        Assert.InRange(s.Player.Gravity.Total.Length / StandardG, 0.49, 0.5);
+        // Deck 0's floor, 4 m out from the tube's inner wall at 111.8 m (0.5 g there): 0.518 g.
+        Assert.InRange(axis, 115.8 - 0.95, 115.8 - 0.85); // capsule centre above the deck
+        Assert.InRange(s.Player.Gravity.Total.Length / StandardG, 0.51, 0.52);
     }
 
     [Theory]

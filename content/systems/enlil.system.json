@@ -709,18 +709,27 @@
       "id": "safford",
       "parent": "safford-host",
       "kind": "fixed",
-      "position": [44.3, -245.3, 1193.4],
+      "position": [44.1, -245.7, 1194.6],
       "orientation": [-0.6886427, 0.705156, 0.05248849, 0.1605345],
       "walkable": true
     },
     {
-      "$comment": "Safford arc-module: the network standard (111.8 m, 2.000 rpm = 0.20944 rad/s, 0.5 g) over a 22.0 m / 11.3° arc, one 20 m deck (canon: a 5-deck tube), closed end bulkheads, hub, one spoke with a ladder, and a co-rotating ballast block opposite. The counter-rotating ballast pair is not modelled.",
+      "$comment": "Safford arc-module (Infrastructure §2.1): a partial torus on the network standard, 2.000 rpm (ω = 0.20944 rad/s) about +Z, its tube's inner wall at 111.8 m (0.5 g). Five decks at the 4.5 m pitch stack outward to 134.3 m (minor radius 11.25 m; floors 0.52–0.60 g, walls slanting with the circular hull), over a 22.0 m / 11.3° arc for 50 crew; each deck's floor is reached by a hatch and ladder beside the spoke. End bulkheads, the hub (a port in each cap), one spoke with a ladder down to deck 0, and the co-rotating balance weight opposite.",
       "id": "arc-module",
       "parent": "safford",
       "kind": "rotating",
       "angularVelocity": [0, 0, 0.20944],
       "model": "models/safford-enlil.glb",
       "walkable": true
+    },
+    {
+      "$comment": "The counter-rotating assembly (Infrastructure §2.1): two ballast weights, each the habitat's mass at its radius, opposite each other on their own bearing 38.5 m up the axis, turning the other way at the same rate, so the wing's angular momentum is zero and no torque reaches the anchors. Quarried rock in containment shells; not walkable.",
+      "id": "counterweights",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -38.5],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-enlil-counterweights.glb"
     },
     {
       "$comment": "Ereshkigal's L1 point, 19,340 km sunward of its centre, fixed over the noon point of the tidally locked surface: Enlil A's pull, the planet's and the turning frame's centrifugal term cancel there, so you float (the balance is unstable: you drift off over hours). The day side always fills the view. A fast travel viewpoint; re-solve both points if the planet's orbit or GM change.",

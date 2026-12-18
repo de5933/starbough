@@ -98,6 +98,8 @@ export class Controls {
   private lastZoom = ZOOM_DEFAULT;
   /** Crouch toggle (C). */
   crouch = false;
+  /** The flashlight (H toggles it). */
+  flashlight = false;
   /** Graphical effects (bloom, chromatic aberration, vignette, lens flare) on or off (P). */
   effects = true;
   private paused = false;
@@ -115,6 +117,7 @@ export class Controls {
       // so Shift is not needed for +).
       if (e.code === "Semicolon" && !e.repeat) this.labels = !this.labels;
       if (e.code === "KeyO" && !e.repeat) this.orbits = !this.orbits;
+      if (e.code === "KeyH" && !e.repeat) this.flashlight = !this.flashlight;
       if (e.key === "+" || e.key === "=") {
         this.thrust = stepThrust(this.thrust, 1);
         this.thrustPresses++;

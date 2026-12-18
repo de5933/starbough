@@ -204,21 +204,32 @@
       }
     },
     {
-      "$comment": "Safford's non-rotating station space, 5 km above the host body's surface (north and a little sunward). Walkable with no model: open space by the hub. Fixed to the host, which orbits, so it is in free fall; the host occludes but does not pull.",
+      "$comment": "Safford's non-rotating station frame, on the host's surface where canon anchors it (Infrastructure §2.1), north and a little sunward: centred on the arc-module's hub, its +Z (the hub's docking port) points down at the host, 46.75 m to the habitat anchor's raft. models/safford-danu-anchor.glb (content tool: safford-anchor danu): the raft and a pier up to a platform under the port, with a ladder; a 150 m bridge across the surface to the gate anchor's raft and its gate chamber (housing, fermion injector ring, beacon). The host body has no collider: walk on the rafts and the bridge. Fixed to the host, which orbits, so it is in free fall.",
       "id": "safford",
       "parent": "safford-host",
       "kind": "fixed",
-      "position": [3576.8, -6200.6, 35791.2],
+      "position": [3091.4, -5359.1, 30934.1],
+      "orientation": [0.9951244, 0.00420243, -0.04887597, -0.08556226],
+      "model": "models/safford-danu-anchor.glb",
       "walkable": true
     },
     {
-      "$comment": "Safford arc-module: the network standard (111.8 m, 2.000 rpm = 0.20944 rad/s, 0.5 g) over a 66.1 m / 33.9° arc, one 20 m deck (canon: a 5-deck tube), closed end bulkheads, hub, one spoke with a ladder, and a co-rotating ballast block opposite. The counter-rotating ballast pair is not modelled.",
+      "$comment": "Safford arc-module (Infrastructure §2.1): a partial torus on the network standard, 2.000 rpm (ω = 0.20944 rad/s) about +Z, its tube's inner wall at 111.8 m (0.5 g). Five decks at the 4.5 m pitch stack outward to 134.3 m (minor radius 11.25 m; floors 0.52–0.60 g, walls slanting with the circular hull), over a 66.1 m / 33.9° arc for 150 crew; each deck's floor is reached by a hatch and ladder beside the spoke. End bulkheads, the hub (a port in each cap), one spoke with a ladder down to deck 0, and the co-rotating balance weight opposite.",
       "id": "arc-module",
       "parent": "safford",
       "kind": "rotating",
       "angularVelocity": [0, 0, 0.20944],
       "model": "models/safford-danu.glb",
       "walkable": true
+    },
+    {
+      "$comment": "The counter-rotating assembly (Infrastructure §2.1): two ballast weights, each the habitat's mass at its radius, opposite each other on their own bearing 38.5 m up the axis, turning the other way at the same rate, so the wing's angular momentum is zero and no torque reaches the anchors. Quarried rock in containment shells; not walkable.",
+      "id": "counterweights",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -38.5],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-danu-counterweights.glb"
     },
     {
       "$comment": "Open space three radii from Mannannán's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
@@ -281,8 +292,14 @@
       "id": "safford-hub",
       "name": "Safford Danu — open space by the hub",
       "frame": "safford",
-      "position": [0, 0, 25],
-      "facing": [0, 0, -1]
+      "position": [0, 0, -20],
+      "facing": [0, 0, 1]
+    },
+    {
+      "id": "safford-gate",
+      "name": "Safford Danu — gate anchor",
+      "frame": "safford",
+      "marker": "Gate"
     },
     {
       "id": "mannannan",

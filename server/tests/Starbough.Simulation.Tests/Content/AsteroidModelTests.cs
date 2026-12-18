@@ -16,7 +16,7 @@ public class AsteroidModelTests
     private const double Density = 2000, G = 6.6743e-11, Dt = 1.0 / 60;
 
     /// <summary>The arc-module's reach from its hub: radially, and along its axis (its bounds, local z ±10.5).</summary>
-    private const double ArcReach = 125, ArcHalfDepth = 10.5;
+    private const double ArcReach = 135, ArcHalfDepth = 11.75;
 
     private static readonly SystemDefinition Enlil = SystemDefinition.Load(Path.Combine(ContentPaths.Root(), "systems", "enlil.system.json"));
     private static readonly ModelLayout Host = ModelLayout.Load(ContentPaths.Model("enlil-host.glb"));

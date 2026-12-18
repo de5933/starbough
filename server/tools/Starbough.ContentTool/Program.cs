@@ -3,11 +3,14 @@ using Starbough.ContentTool;
 // Generates placeholder content until real Blender assets exist.
 //   dotnet run --project tools/Starbough.ContentTool -- ring ../content/models/ring.glb
 //   dotnet run --project tools/Starbough.ContentTool -- ship ../content/models/ship.glb
-// Fallen Branch's Safford habitats (111.8 m, 0.5 g at 2 rpm): the full Ring B at Nova Reach, and the
-// branch wings' arc-modules at their canon arc angles.
-//   dotnet run --project tools/Starbough.ContentTool -- safford-ring ../content/models/safford-ring.glb
-//   dotnet run --project tools/Starbough.ContentTool -- safford-arc danu ../content/models/safford-danu.glb
-//   (safford-arc takes danu | obatala | enlil, or an arc angle in degrees)
+// Fallen Branch's Safford wings (Infrastructure §2.1: tubes of 4.5 m decks stacked outward from 111.8 m, 0.5 g at
+// 2 rpm). Nova Reach's rings A (a quad of 45° arc-modules), B (5 decks) and C (20 decks), each spun by two frames in
+// opposite directions; the branch wings' arc-modules at their canon arc angles and their counter-rotating ballast; the
+// non-rotating works (anchors, bridge, gate chambers; at Nova Reach the spine and Ring D's skeleton):
+//   dotnet run --project tools/Starbough.ContentTool -- safford-ring a ../content/models/safford-ring-a.glb   (a | b | c)
+//   dotnet run --project tools/Starbough.ContentTool -- safford-arc danu ../content/models/safford-danu.glb   (danu | obatala | enlil)
+//   dotnet run --project tools/Starbough.ContentTool -- safford-counterweights danu ../content/models/safford-danu-counterweights.glb
+//   dotnet run --project tools/Starbough.ContentTool -- safford-anchor danu ../content/models/safford-danu-anchor.glb   (danu | obatala | nova-reach)
 // The player's rigged, animated avatar:
 //   dotnet run --project tools/Starbough.ContentTool -- avatar ../content/models/avatar.glb
 // Safford Enlil's rubble-pile host with the habitat anchor on it, and its mascon gravity model (a JSON snippet for the
@@ -57,16 +60,24 @@ var arcs = new Dictionary<string, float>
 {
     ["ring", var output] => ("Ring", () => RingLayout.Build(RingParameters.Default), output),
     ["ship", var output] => ("Ship", () => ShipLayout.Build(ShipParameters.Default), output),
-    ["safford-ring", var output] => ("SaffordRing", () => RingLayout.Build(RingParameters.Safford), output),
-    ["safford-arc", var arc, var output] when ArcDegrees(arc) is { } degrees =>
-        ("SaffordArc", () => RingLayout.Build(RingParameters.SaffordArc(degrees)), output),
+    ["safford-ring", "a", var output] => ("SaffordRingA", () => SaffordLayout.Build(TubeParameters.RingA), output),
+    ["safford-ring", "b", var output] => ("SaffordRingB", () => SaffordLayout.Build(TubeParameters.RingB), output),
+    ["safford-ring", "c", var output] => ("SaffordRingC", () => SaffordLayout.Build(TubeParameters.RingC), output),
+    ["safford-arc", var arc, var output] when arcs.TryGetValue(arc, out var degrees) =>
+        ("SaffordArc", () => SaffordLayout.Build(TubeParameters.ArcModule(degrees)), output),
+    ["safford-counterweights", var arc, var output] when arcs.TryGetValue(arc, out var degrees) =>
+        ("SaffordCounterweights", () => SaffordLayout.BuildCounterweights(TubeParameters.ArcModule(degrees), AnchorParameters.FiveDeckSpacing), output),
+    ["safford-anchor", "nova-reach", var output] => ("SaffordAnchor", () => AnchorLayout.Build(AnchorParameters.NovaReach()), output),
+    ["safford-anchor", var wing and ("danu" or "obatala"), var output] => ("SaffordAnchor", () => AnchorLayout.Build(AnchorParameters.Branch(wing)), output),
     _ => null,
 };
 
 if (kind is not { } k)
 {
-    Console.Error.WriteLine("usage: Starbough.ContentTool (ring | ship | safford-ring | avatar) <output.glb>");
-    Console.Error.WriteLine("       Starbough.ContentTool safford-arc (danu | obatala | enlil | <degrees>) <output.glb>");
+    Console.Error.WriteLine("usage: Starbough.ContentTool (ring | ship | avatar) <output.glb>");
+    Console.Error.WriteLine("       Starbough.ContentTool safford-ring (a | b | c) <output.glb>");
+    Console.Error.WriteLine("       Starbough.ContentTool (safford-arc | safford-counterweights) (danu | obatala | enlil) <output.glb>");
+    Console.Error.WriteLine("       Starbough.ContentTool safford-anchor (danu | obatala | nova-reach) <output.glb>");
     Console.Error.WriteLine("       Starbough.ContentTool asteroid enlil <output.glb> <gravity.json>");
     Console.Error.WriteLine("       Starbough.ContentTool surface ereshkigal <output.glb> <site.json>");
     return 1;
@@ -76,8 +87,3 @@ var model = k.Build();
 GlbWriter.Write(model, k.Name, k.Output);
 Console.WriteLine($"Wrote {k.Output}: {model.Boxes.Count} boxes, {model.Markers.Count} markers");
 return 0;
-
-float? ArcDegrees(string arc) =>
-    arcs.TryGetValue(arc, out var named) ? named
-    : float.TryParse(arc, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d is > 0 and < 360 ? d
-    : null;
