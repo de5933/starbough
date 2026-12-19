@@ -124,7 +124,8 @@ export class WorldView {
   constructor(engine: Engine) {
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
-    scene.clearColor = new Color4(0.005, 0.005, 0.02, 1);
+    // Pure black: the effects pipeline treats the clear colour as linear and lifts any non-zero value into a visible tint.
+    scene.clearColor = new Color4(0, 0, 0, 1);
     scene.ambientColor = new Color3(0.25, 0.25, 0.3);
     this.scene = scene;
 
@@ -325,9 +326,13 @@ export class WorldView {
     slot.specular = lamp.specular;
   }
 
-  /** Points the ambient fill's sky along the player's up, so the ground is under it wherever "down" is. */
+  /**
+   * Points the ambient fill's sky, and the sky of the surroundings metal reflects, along the player's up, so the ground
+   * is under them wherever "down" is.
+   */
   setFillUp(up: Vec3): void {
     this.fill.direction.set(up[0], up[1], up[2]);
+    this.surfaces.setUp(up);
   }
 
   /**

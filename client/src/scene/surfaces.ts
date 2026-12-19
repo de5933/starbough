@@ -41,6 +41,86 @@ export function surfaceKind(materialName: string): SurfaceKind | null {
   return KINDS[materialName] ?? null;
 }
 
+/** How a material reflects: PBR metalness (0 paint, plastic or stone, 1 bare metal) and roughness (0 mirror, 1 matte). */
+export interface SurfaceFinish {
+  metallic: number;
+  roughness: number;
+}
+
+/**
+ * Bare-metal materials (content tool's palette) → their finish; the rest keep the models' own (painted, stone, cloth,
+ * glass: metallic 0.1, roughness 0.8). Painted metal (doors, ladders, cargo pods, walls) reflects as its paint does.
+ */
+const FINISHES: Record<string, SurfaceFinish> = {
+  Hull: { metallic: 0.75, roughness: 0.4 }, // bare plating
+  Radiator: { metallic: 0.9, roughness: 0.3 }, // polished fins
+  Hub: { metallic: 0.7, roughness: 0.45 },
+  Spoke: { metallic: 0.7, roughness: 0.45 },
+  Gate: { metallic: 0.7, roughness: 0.45 },
+  Pier: { metallic: 0.7, roughness: 0.45 },
+  Raft: { metallic: 0.6, roughness: 0.5 },
+  Engine: { metallic: 0.8, roughness: 0.6 }, // scorched
+  DeckA: { metallic: 0.6, roughness: 0.55 }, // tread plate, scuffed
+  DeckB: { metallic: 0.6, roughness: 0.55 },
+  ShipDeck: { metallic: 0.6, roughness: 0.55 },
+  HallFloor: { metallic: 0.5, roughness: 0.6 },
+};
+
+/** A material's finish, by its name: null to keep the model's own. */
+export function surfaceFinish(materialName: string): SurfaceFinish | null {
+  return FINISHES[materialName] ?? null;
+}
+
+/**
+ * The soft surroundings metal reflects, as six cube faces (+X, −X, +Y, −Y, +Z, −Z; size × size RGBA, linear): a dim
+ * grey, darker below the horizon than above, with a few broad bright patches up high, like ceiling lamps and windows.
+ * +Y is up (the client turns it to the player's up). A pure function of direction, so the faces meet seamlessly.
+ */
+export function environmentFaces(size: number): Uint8Array[] {
+  // Bright patches: direction (normalised below), strength, and tightness (higher is smaller).
+  const patches: [number, number, number, number, number][] = [
+    [0.3, 1, 0.2, 0.9, 24],
+    [-0.6, 0.8, -0.3, 0.7, 16],
+    [0.1, 0.6, -0.9, 0.6, 12],
+    [-0.2, 1, 0.8, 0.5, 30],
+    [0.9, 0.2, 0.4, 0.3, 8],
+  ].map(([x, y, z, a, p]) => {
+    const l = Math.hypot(x, y, z);
+    return [x / l, y / l, z / l, a, p];
+  });
+  const faces: Uint8Array[] = [];
+  for (let face = 0; face < 6; face++) {
+    const pixels = new Uint8Array(size * size * 4);
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const [x, y, z] = cubeDirection(face, (2 * (i + 0.5)) / size - 1, (2 * (j + 0.5)) / size - 1);
+        // Sky above the horizon, a darker floor below, blended across it.
+        let v = 0.05 + 0.1 * Math.min(1, Math.max(0, 0.5 + y));
+        for (const [px, py, pz, a, p] of patches) v += a * Math.max(0, x * px + y * py + z * pz) ** p;
+        const byte = Math.round(255 * Math.min(1, v));
+        pixels.set([byte, byte, Math.round(255 * Math.min(1, v * 1.04)), 255], 4 * (j * size + i));
+      }
+    }
+    faces.push(pixels);
+  }
+  return faces;
+}
+
+/** The unit direction through (s, t) ∈ [−1, 1]² on a cube face, in the usual cube-map layout (+X, −X, +Y, −Y, +Z, −Z). */
+export function cubeDirection(face: number, s: number, t: number): [number, number, number] {
+  const d: [number, number, number][] = [
+    [1, -t, -s],
+    [-1, -t, s],
+    [s, 1, t],
+    [s, -1, -t],
+    [s, -t, 1],
+    [-s, -t, -1],
+  ];
+  const [x, y, z] = d[face];
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l];
+}
+
 /** How each kind is drawn: metres one texture tile covers, how far the detail darkens, and bump strength. */
 export const SURFACE_STYLE: Record<SurfaceKind, { tile: number; contrast: number; bump: number }> = {
   deck: { tile: 4, contrast: 0.22, bump: 0.6 },

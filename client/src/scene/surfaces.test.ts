@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detailPixels, fractalNoise, heightField, normalPixels, surfaceKind, valueNoise, type SurfaceKind } from "./surfaces";
+import { cubeDirection, detailPixels, environmentFaces, fractalNoise, heightField, normalPixels, surfaceFinish, surfaceKind, valueNoise, type SurfaceKind } from "./surfaces";
 
 const KINDS: SurfaceKind[] = ["deck", "panel", "concrete", "rock", "fins", "fabric", "grime"];
 
@@ -76,5 +76,44 @@ describe("fractalNoise", () => {
     const n = fractalNoise(32, 2, 4, 9);
     expect(Math.min(...n)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...n)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("surfaceFinish", () => {
+  it("makes bare metal metallic and smoother, and leaves paint, stone, cloth and glass to the models", () => {
+    const hull = surfaceFinish("Hull")!;
+    expect(hull.metallic).toBeGreaterThan(0.5);
+    expect(hull.roughness).toBeLessThan(0.8);
+    for (const name of ["Door", "Ladder", "Cargo", "Rock", "Concrete", "Chair", "Glass", "LampGlow"]) {
+      expect(surfaceFinish(name)).toBeNull();
+    }
+  });
+});
+
+describe("cubeDirection", () => {
+  it("points each face's centre along its axis and is unit length", () => {
+    const axes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    axes.forEach((axis, face) => {
+      const d = cubeDirection(face, 0, 0);
+      d.forEach((c, i) => expect(c).toBeCloseTo(axis[i], 12));
+      expect(Math.hypot(...cubeDirection(face, 0.7, -0.4))).toBeCloseTo(1, 12);
+    });
+  });
+
+  it("meets the neighbouring face at a shared edge: +X's right edge is −Z's left", () => {
+    const a = cubeDirection(0, 1, 0.3);
+    const b = cubeDirection(5, -1, 0.3);
+    a.forEach((c, i) => expect(c).toBeCloseTo(b[i], 12));
+  });
+});
+
+describe("environmentFaces", () => {
+  it("is brighter overhead than underfoot, and never black", () => {
+    const size = 16;
+    const faces = environmentFaces(size);
+    expect(faces).toHaveLength(6);
+    const mean = (f: Uint8Array) => f.reduce((sum, v, i) => (i % 4 === 0 ? sum + v : sum), 0) / (size * size);
+    expect(mean(faces[2])).toBeGreaterThan(2 * mean(faces[3]));
+    for (const f of faces) for (let i = 0; i < f.length; i += 4) expect(f[i]).toBeGreaterThan(0);
   });
 });

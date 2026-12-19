@@ -8,7 +8,8 @@ const THRUST_STEP = 1.25;
 
 /** Camera distance behind the eye (m): 0 is first person. The wheel zooms geometrically between these. */
 export const ZOOM_MIN = 1.5;
-export const ZOOM_MAX = 40;
+/** Far enough to see a whole station (the sample ring is 200 m across) or watch a ship fly; the far plane is 10 km. */
+export const ZOOM_MAX = 10000;
 /** Distance to come back to when V switches out of first person, until the wheel sets another. */
 const ZOOM_DEFAULT = 4;
 /** Zoom factor per wheel notch (100 px of deltaY). */
