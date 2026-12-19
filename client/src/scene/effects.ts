@@ -18,7 +18,7 @@ import type { Starlight } from "../world/sunlight";
 import { flareStrength } from "./lighting";
 
 /** Film grain strength, in Babylon's units (±intensity/255 of brightness at the midtones; its default is 30). */
-export const GRAIN_INTENSITY = 7;
+export const GRAIN_INTENSITY = 16;
 
 /** Distance at which the suns' discs are drawn: just inside the star sphere, so they draw in front of the stars. */
 export const SUN_DISTANCE = 1400;
@@ -64,7 +64,7 @@ export function radialSprite(size: number, profile: (r: number) => number): Uint
  * How much brighter than white a star's disc is drawn. The pipeline renders in high dynamic range, so the excess is
  * what the bloom spreads into a glow round the disc; with effects off (P) the disc is plain white.
  */
-export const STAR_GLOW = 128;
+export const STAR_GLOW = 2;
 
 /**
  * Smallest angular radius a star's disc is drawn at (rad): about two pixels across on a 1080-line screen. A distant
@@ -130,13 +130,13 @@ export class Effects {
     pipeline.bloomScale = 0.5;
     pipeline.chromaticAberrationEnabled = true;
     // A hint of colour fringing at the edges of the view, none at the centre: enough to read as a lens, not a blur.
-    pipeline.chromaticAberration.aberrationAmount = 2.5;
+    pipeline.chromaticAberration.aberrationAmount = 30;
     pipeline.chromaticAberration.radialIntensity = 1.5;
     pipeline.imageProcessingEnabled = true;
     pipeline.imageProcessing.vignetteEnabled = true;
     // Corners about a quarter darker, fading in from well off the centre (stretch widens the bright middle).
-    pipeline.imageProcessing.vignetteWeight = 0.6;
-    pipeline.imageProcessing.vignetteStretch = 0.3;
+    pipeline.imageProcessing.vignetteWeight = 1;
+    pipeline.imageProcessing.vignetteStretch = 1;
     // Fine film grain, strongest in the midtones and changing every frame: flat surfaces read as having texture,
     // and smooth gradients (the fill on a bare wall) stop banding.
     pipeline.grainEnabled = true;
