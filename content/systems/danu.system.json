@@ -1,0 +1,340 @@
+{
+  "$comment": "Fallen Branch: Danu. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is on a circular Kepler orbit (\"orbit\") at its semi-major axis, clockwise seen from +Z, starting at a placeholder phase angle in the orbital (XY) plane, and pulls as a point mass (GM from the bible's masses). Inclinations and eccentricities are ignored. Units: metres, watts. The origin is the binary's barycentre; the planets orbit Danu A.",
+  "name": "Danu",
+  "order": 2,
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "$comment": "Danu A, K2V: 0.822 R☉, Teff 4,830 K, 0.80 M☉. The binary is a circle 656 AU across the barycentre: A orbits at 156.2 AU (d × m_B / M; the bible's 148.78 AU puts the barycentre slightly off for these masses) with gm = G m_B³ / M², which gives the two-body period (about 16,400 years).",
+      "id": "danu-star-a",
+      "parent": "system",
+      "kind": "orbit",
+      "orbit": { "gm": 1.8808282e18 },
+      "position": [2.3367833e13, 0, 0],
+      "body": {
+        "name": "Danu A",
+        "radius": 5.71865e8,
+        "luminosity": 1.26823e26,
+        "temperature": 4830
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.0617e20 }
+      ]
+    },
+    {
+      "$comment": "Danu B, M4V: 0.315 R☉, Teff 3,170 K, 0.25 M☉, opposite A at 499.8 AU (656 AU apart), gm = G m_A³ / M².",
+      "id": "danu-star-b",
+      "parent": "system",
+      "kind": "orbit",
+      "orbit": { "gm": 6.1631675e19 },
+      "position": [-7.4777346e13, 0, 0],
+      "body": {
+        "name": "Danu B",
+        "radius": 2.19146e8,
+        "luminosity": 3.4556e24,
+        "temperature": 3170
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 3.3178e19 }
+      ]
+    },
+    {
+      "$comment": "Danu b, rocky, tidally locked: 4,044.9 km at 0.051 AU (phase 300°, placeholder).",
+      "id": "danu-b",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [3.8147457e9, -6.6073334e9, 0],
+      "body": {
+        "name": "Danu b",
+        "radius": 4.0449e6
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.1998e14 }
+      ]
+    },
+    {
+      "$comment": "Lugh (Danu c), eyeball world, 1.8 bar CO₂: 6,213.3 km at 0.147 AU (phase 160°, placeholder).",
+      "id": "lugh",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-2.0664674e10, 7.5213263e9, 0],
+      "body": {
+        "name": "Lugh",
+        "radius": 6.2133e6
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.6507e14 }
+      ]
+    },
+    {
+      "$comment": "Danu d, rocky: 4,709.7 km at 0.307 AU (phase 75°, placeholder).",
+      "id": "danu-d",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [1.1886665e10, 4.4361637e10, 0],
+      "body": {
+        "name": "Danu d",
+        "radius": 4.7097e6
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.9571e14 }
+      ]
+    },
+    {
+      "$comment": "Danu Belt 1, a representative belt body: 75.80 km at 1.53 AU (phase 230°, placeholder).",
+      "id": "danu-belt-1",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-1.4712428e11, -1.7533588e11, 0],
+      "body": {
+        "name": "Danu Belt 1",
+        "radius": 75800
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 3.604e8 }
+      ]
+    },
+    {
+      "$comment": "Danu Belt 2, a representative belt body: 71.52 km at 2.13 AU (phase 20°, placeholder).",
+      "id": "danu-belt-2",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [2.9942691e11, 1.0898248e11, 0],
+      "body": {
+        "name": "Danu Belt 2",
+        "radius": 71520
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 3.204e8 }
+      ]
+    },
+    {
+      "$comment": "Mannannán (Danu e), gas giant: 68,725.3 km (1 bar) at 6.04 AU (phase 120°, placeholder). Its rings (84,636–148,068 km) are not modelled.",
+      "id": "mannannan",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-4.5178557e11, 7.8251556e11, 0],
+      "body": {
+        "name": "Mannannán",
+        "radius": 6.87253e7
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.00846e17 }
+      ]
+    },
+    {
+      "$comment": "Danu f, ice giant: 22,303.7 km at 15.37 AU (phase 255°, placeholder).",
+      "id": "danu-f",
+      "parent": "danu-star-a",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-5.9510762e11, -2.2209719e12, 0],
+      "body": {
+        "name": "Danu f",
+        "radius": 2.23037e7
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 5.6761e15 }
+      ]
+    },
+    {
+      "$comment": "Boann (Mannannán I), ice moon: 550 km at 350,000 km from Mannannán (phase placeholder).",
+      "id": "boann",
+      "parent": "mannannan",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-1.1970705e8, -3.2889242e8, 0],
+      "body": {
+        "name": "Boann",
+        "radius": 5.5e5
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 5.940e10 }
+      ]
+    },
+    {
+      "$comment": "Mannannán II: 370.5 km at 420,000 km (phase placeholder).",
+      "id": "mannannan-ii",
+      "parent": "mannannan",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [0, 4.2e8, 0],
+      "body": {
+        "name": "Mannannán II",
+        "radius": 3.705e5
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 8.3162e+10 }
+      ]
+    },
+    {
+      "$comment": "Mannannán III, Boann's 3:2 resonance partner: 380.0 km at 460,000 km (phase placeholder).",
+      "id": "mannannan-iii",
+      "parent": "mannannan",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-4.5301157e8, 7.9878162e7, 0],
+      "body": {
+        "name": "Mannannán III",
+        "radius": 3.8e5
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 6.6876e+10 }
+      ]
+    },
+    {
+      "$comment": "Safford Danu's dedicated host moon (unnamed): 31.5 km at 590,000 km from Mannannán (phase placeholder). Occludes only: no gravity of its own (too small to matter).",
+      "id": "safford-host",
+      "parent": "mannannan",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [5.3472159e8, -2.4934477e8, 0],
+      "body": {
+        "name": "Safford host",
+        "radius": 31500
+      }
+    },
+    {
+      "$comment": "Safford's non-rotating station frame, on the host's surface where canon anchors it (Infrastructure §2.1), north and a little sunward: centred on the arc-module's hub, its +Z (the hub's docking port) points down at the host, 46.75 m to the habitat anchor's raft. models/safford-danu-anchor.glb (content tool: safford-anchor danu): the raft and a pier up to a platform under the port, with a ladder; a 150 m bridge across the surface to the gate anchor's raft and its gate chamber (housing, fermion injector ring, beacon). The host body has no collider: walk on the rafts and the bridge. Fixed to the host, which orbits, so it is in free fall.",
+      "id": "safford",
+      "parent": "safford-host",
+      "kind": "fixed",
+      "position": [3091.4, -5359.1, 30934.1],
+      "orientation": [0.9951244, 0.00420243, -0.04887597, -0.08556226],
+      "model": "models/safford-danu-anchor.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Safford arc-module (Infrastructure §2.1): a partial torus on the network standard, 2.000 rpm (ω = 0.20944 rad/s) about +Z, its tube's inner wall at 111.8 m (0.5 g). Five decks at the 4.5 m pitch stack outward to 134.3 m (minor radius 11.25 m; floors 0.52–0.60 g, walls slanting with the circular hull), over a 66.1 m / 33.9° arc for 150 crew; each deck's floor is reached by a hatch and ladder beside the spoke. End bulkheads, the hub (a port in each cap), one spoke with a ladder down to deck 0, and the co-rotating balance weight opposite.",
+      "id": "arc-module",
+      "parent": "safford",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-danu.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "The counter-rotating assembly (Infrastructure §2.1): two ballast weights, each the habitat's mass at its radius, opposite each other on their own bearing 38.5 m up the axis, turning the other way at the same rate, so the wing's angular momentum is zero and no torque reaches the anchors. Quarried rock in containment shells; not walkable.",
+      "id": "counterweights",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -38.5],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-danu-counterweights.glb"
+    },
+    {
+      "$comment": "Open space three radii from Mannannán's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "mannannan-view",
+      "parent": "mannannan",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [1.820579e8, -6.6263657e7, 7.0516311e7],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Boann's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "boann-view",
+      "parent": "boann",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [1.457144e6, -5.298673e5, 5.643332e5],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Lugh's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "lugh-view",
+      "parent": "lugh",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [1.6459446e7, 5.9907484e6, 6.3752213e6],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Danu d's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "danu-d-view",
+      "parent": "danu-d",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [5.6111073e6, -1.2033058e7, 4.8324368e6],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Danu f's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "danu-f-view",
+      "parent": "danu-f",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-2.657249e7, 5.6984888e7, 2.2884944e7],
+      "walkable": true
+    }
+  ],
+  "spawn": {
+    "frame": "arc-module",
+    "marker": "Spawn"
+  },
+  "travelPoints": [
+    {
+      "id": "safford-deck",
+      "name": "Safford Danu — arc-module deck",
+      "frame": "arc-module",
+      "marker": "Spawn"
+    },
+    {
+      "id": "safford-hub",
+      "name": "Safford Danu — open space by the hub",
+      "frame": "safford",
+      "position": [0, 0, -20],
+      "facing": [0, 0, 1]
+    },
+    {
+      "id": "safford-gate",
+      "name": "Safford Danu — gate anchor",
+      "frame": "safford",
+      "marker": "Gate"
+    },
+    {
+      "id": "mannannan",
+      "name": "Mannannán — sunlit side",
+      "frame": "mannannan-view",
+      "position": [0, 0, 0],
+      "faceToward": "mannannan"
+    },
+    {
+      "id": "boann",
+      "name": "Boann — sunlit side",
+      "frame": "boann-view",
+      "position": [0, 0, 0],
+      "faceToward": "boann"
+    },
+    {
+      "id": "lugh",
+      "name": "Lugh — sunlit side",
+      "frame": "lugh-view",
+      "position": [0, 0, 0],
+      "faceToward": "lugh"
+    },
+    {
+      "id": "danu-d",
+      "name": "Danu d — sunlit side",
+      "frame": "danu-d-view",
+      "position": [0, 0, 0],
+      "faceToward": "danu-d"
+    },
+    {
+      "id": "danu-f",
+      "name": "Danu f — sunlit side",
+      "frame": "danu-f-view",
+      "position": [0, 0, 0],
+      "faceToward": "danu-f"
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "$comment": "Orbital sandbox: an Earth-sized planet with two ring stations on circular orbits in its equatorial (XY) plane, 400 km and 2,000 km up, and a ship that flies between them by Hohmann transfer when ordered from its pilot's seat. Placeholder content, not Fallen Branch canon. Periods are 92 and 127 minutes and the transfer coasts 55 minutes: use time warp (. key). The stations line up for a transfer every 5.6 hours; at time 0 the first window from the low station opens about five minutes in. Schema: Starbough.Simulation/Content/SystemDefinition.cs.",
+  "name": "Orbital Sandbox",
+  "order": 5,
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "$comment": "Lighting only: a Sun-like star, fixed, 1 AU off, with no gravity (the planet does not orbit it here).",
+      "id": "sun",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [1.4e11, 4.0e10, 3.0e10],
+      "body": { "name": "Sun", "radius": 6.957e8, "luminosity": 3.828e26, "temperature": 5772 }
+    },
+    {
+      "$comment": "Earth's radius and GM.",
+      "id": "planet",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [0, 0, 0],
+      "body": { "name": "Tamar", "radius": 6.371e6, "colour": [0.22, 0.32, 0.45] },
+      "gravity": [{ "type": "pointMass", "gm": 3.986004e14 }]
+    },
+    {
+      "$comment": "The low station's non-rotating frame, 400 km up (r 6,771 km), clockwise seen from +Z. Open space round the ring.",
+      "id": "low-station",
+      "parent": "planet",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [6.771e6, 0, 0],
+      "walkable": true
+    },
+    {
+      "id": "low-ring",
+      "parent": "low-station",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.31321],
+      "model": "models/ring.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "The high station's, 2,000 km up (r 8,371 km), starting 0.55 rad (31.5°) ahead of the low one.",
+      "id": "high-station",
+      "parent": "planet",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [7136483, -4375415, 0],
+      "walkable": true
+    },
+    {
+      "id": "high-ring",
+      "parent": "high-station",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.31321],
+      "model": "models/ring.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Docked at the low station's hub port as in the sample system (ship +Y = station +Z). Sit in the pilot's seat and pick the other station: it backs 150 m off the port, waits for the window, turns, burns at 0.5 g (about 80 s), flips and coasts half an orbit, burns again, closes on the other station and docks.",
+      "id": "ship",
+      "parent": "low-station",
+      "kind": "ship",
+      "position": [0, 0, 12.6],
+      "orientation": [0.7071067811865476, 0, 0, 0.7071067811865476],
+      "model": "models/ship.glb",
+      "walkable": true,
+      "autopilot": {
+        "thrust": 4.9,
+        "stations": [
+          { "frame": "low-station", "name": "Low station (400 km)" },
+          { "frame": "high-station", "name": "High station (2,000 km)" }
+        ]
+      }
+    }
+  ],
+  "spawn": { "frame": "low-ring", "marker": "Spawn" },
+  "travelPoints": [
+    { "id": "low-ring", "name": "Low station deck", "frame": "low-ring", "marker": "Spawn" },
+    { "id": "high-ring", "name": "High station deck", "frame": "high-ring", "marker": "Spawn" },
+    { "$comment": "Behind the pilot's seat, facing it and the console.", "id": "ship-flight-deck", "name": "Ship's flight deck", "frame": "ship", "position": [0, 4.95, -0.4], "facing": [0, 0, -1] }
+  ]
+}

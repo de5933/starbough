@@ -65,6 +65,21 @@ export function rotate(q: Quat, v: Vec3): Vec3 {
   return add(add(v, scale(t, q[3])), cross(u, t));
 }
 
+/** Hamilton product: rotating by `a * b` rotates by b first, then a. */
+export function quatMul(a: Quat, b: Quat): Quat {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+
+/** Inverse of a unit quaternion. */
+export const conjugate = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
+
+export const IDENTITY: Quat = [0, 0, 0, 1];
+
 export function slerp(a: Quat, b: Quat, t: number): Quat {
   let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   let bb = b;

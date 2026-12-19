@@ -1,4 +1,5 @@
 using Starbough.Simulation.Characters;
+using Starbough.Simulation.Content;
 using Starbough.Simulation.Gravity;
 using Starbough.Simulation.Mathematics;
 using Starbough.Simulation.World;
@@ -28,10 +29,41 @@ public static class MessageMapping
         EyeOffset: e.Player?.EyeOffset,
         Gravity: e.Player is { } pl ? ToMessage(pl.Gravity) : null,
         Size: e.Crate is { } c ? Wire(c.Size) : null,
-        Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb) : null);
+        Plumb: e.Crate?.Plumb is { } plumb ? Wire(plumb.Point) : null,
+        PlumbNormal: e.Crate?.Plumb is { } surface ? Wire(surface.Normal) : null,
+        Teleport: e.Player?.Teleport is { } t ? new TeleportMessage(t.Seq, Wire(t.Facing)) : null,
+        Facing: e.Player is { } heading ? Wire(heading.Facing) : null,
+        Look: e.Player is { } looking ? Wire(looking.Look) : null,
+        Piloting: e.Player?.Piloting);
+
+    public static AutopilotMessage ToMessage(AutopilotState a) => new(
+        a.Frame,
+        a.Status.Phase.ToString().ToLowerInvariant(),
+        a.Status.Station,
+        double.IsFinite(a.Status.PhaseEnds) ? a.Status.PhaseEnds : null,
+        double.IsFinite(a.Status.Arrival) ? a.Status.Arrival : null);
 
     public static GravityMessage ToMessage(ApparentGravity g) =>
-        new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational));
+        new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
+
+    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature, b.Name, b.Colour);
+
+    public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
+
+    /// <summary>The frame named by an input message, if it is a sensible id (untrusted: length-limited).</summary>
+    public static string? ViewFrame(InputMessage m) => m.Frame is { Length: > 0 and <= 64 } frame ? frame : null;
+
+    /// <summary>An untrusted world or travel point id from a client, if it could be one (length-limited).</summary>
+    public static string? Id(string? id) => id is { Length: > 0 and <= 64 } ? id : null;
+
+    public static TravelPointInfo ToMessage(TravelPoint t) => new(t.Id, t.Name, t.Frame.Id);
+
+    /// <summary>An untrusted resume request as simulation values, or null if malformed (the world checks the spot itself).</summary>
+    public static (string Frame, Vector3d Position, Quaterniond Orientation, Vector3d Facing)? ToResume(ResumeMessage m) =>
+        Id(m.Frame) is { } frame && m.Position is { Length: 3 } p && m.Orientation is { Length: 4 } q && m.Facing is { Length: 3 } f
+            && p.Concat(q).Concat(f).All(double.IsFinite)
+            ? (frame, new Vector3d(p[0], p[1], p[2]), new Quaterniond(q[0], q[1], q[2], q[3]), new Vector3d(f[0], f[1], f[2]))
+            : null;
 
     /// <summary>Clamps and sanitises untrusted input.</summary>
     public static CharacterInput ToInput(InputMessage m)
@@ -40,6 +72,6 @@ public static class MessageMapping
         static Vector3d Direction(double[]? v) =>
             v is { Length: 3 } && v.All(double.IsFinite) ? new Vector3d(v[0], v[1], v[2]).Normalized() : Vector3d.Zero;
         var thrust = double.IsFinite(m.Thrust) ? Math.Max(0, m.Thrust) : 0;
-        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch);
+        return new CharacterInput(Axis(m.Forward), Axis(m.Right), Axis(m.Up), m.Jump, m.Interact, m.Drop, Direction(m.View), Direction(m.ViewUp), thrust, m.Crouch, m.Brake, m.Throw, m.Sprint);
     }
 }

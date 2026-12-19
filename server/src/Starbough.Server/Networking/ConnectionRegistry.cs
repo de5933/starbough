@@ -12,18 +12,30 @@ public sealed class ConnectionRegistry(ILogger<ConnectionRegistry> logger)
 
     public void Remove(ClientConnection connection) => _connections.TryRemove(connection.Id, out _);
 
-    public async Task BroadcastAsync(ServerMessage message, CancellationToken cancellationToken)
+    /// <summary>The ids of the worlds that have clients receiving snapshots.</summary>
+    public IReadOnlySet<string> Worlds() => _connections.Values.Select(c => c.World).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Queues <paramref name="message"/> for every client in <paramref name="world"/> (null: every client), serialised
+    /// once, without waiting on any socket. A client too far behind (see <see cref="ClientConnection.MaxBacklog"/>) is
+    /// dropped: its socket is aborted, which ends its session.
+    /// </summary>
+    public void Broadcast(ServerMessage message, string? world = null)
     {
+        byte[]? payload = null;
         foreach (var connection in _connections.Values)
         {
-            try
+            if (world is not null && connection.World != world)
             {
-                await connection.SendAsync(message, cancellationToken);
+                continue;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            payload ??= Protocol.Serialize(message);
+            if (!connection.Post(payload))
             {
-                logger.LogDebug(ex, "Dropping client {ClientId} after failed send", connection.Id);
+                logger.LogWarning("Dropping client {ClientId}: {Backlog} messages behind", connection.Id, connection.Backlog);
                 Remove(connection);
+                connection.Abort();
             }
         }
     }

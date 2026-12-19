@@ -1,3 +1,5 @@
+using Starbough.Simulation.Mathematics;
+
 namespace Starbough.Simulation.Frames;
 
 /// <summary>The set of frames in a system, indexed by id, with exact state conversion between any two.</summary>
@@ -41,6 +43,14 @@ public sealed class FrameTree
         var root = FrameKinematics.Of(from, time).ToRoot(state);
         return FrameKinematics.Of(to, time).FromRoot(root);
     }
+
+    /// <summary>Converts a rigid body's state between frames, given both frames' kinematics at the same instant.</summary>
+    public static RigidState Convert(RigidState state, FrameKinematics from, FrameKinematics to) =>
+        to.FromRoot(from.ToRoot(state));
+
+    /// <summary>Rotation that maps vectors in <paramref name="from"/>'s axes to <paramref name="to"/>'s axes.</summary>
+    public static Quaterniond Rotation(FrameKinematics from, FrameKinematics to) =>
+        (to.Orientation.Conjugate() * from.Orientation).Normalized();
 
     private void Index(ReferenceFrame frame)
     {

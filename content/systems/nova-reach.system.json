@@ -1,0 +1,245 @@
+{
+  "$comment": "Fallen Branch: Nova Reach. Values from the setting bible (PlanetData.md; Infrastructure.md §2.1, §3; Cosmology.md); see docs/fallen-branch.md for sources and the placeholders that are not canon. Every body is on a circular Kepler orbit (\"orbit\") at its semi-major axis, clockwise seen from +Z, starting at a placeholder phase angle in the orbital (XY) plane, and pulls as a point mass (GM from the bible's masses). Inclinations and eccentricities are ignored. Units: metres, watts.",
+  "name": "Nova Reach",
+  "order": 1,
+  "frames": [
+    {
+      "id": "system",
+      "kind": "inertial"
+    },
+    {
+      "$comment": "Nova Reach, K4V: 0.733 R☉, Teff 4,460 K; L = 4πR²σT⁴.",
+      "id": "nova-reach",
+      "parent": "system",
+      "kind": "fixed",
+      "position": [0, 0, 0],
+      "body": {
+        "name": "Nova Reach",
+        "radius": 5.09948e8,
+        "luminosity": 7.33184e25,
+        "temperature": 4460
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 9.4226e19 }
+      ]
+    },
+    {
+      "$comment": "Nova Reach I, rocky: 4,144.8 km at 0.289 AU (phase 200°, placeholder).",
+      "id": "nova-reach-i",
+      "parent": "nova-reach",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-4.0626468e10, -1.4786825e10, 0],
+      "body": {
+        "name": "Nova Reach I",
+        "radius": 4.1448e6
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.5585e14 }
+      ]
+    },
+    {
+      "$comment": "Nova Reach II, rocky: 4,803.3 km at 0.606 AU (phase 290°, placeholder).",
+      "id": "nova-reach-ii",
+      "parent": "nova-reach",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [3.1006284e10, -8.5189065e10, 0],
+      "body": {
+        "name": "Nova Reach II",
+        "radius": 4.8033e6
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 2.4514e14 }
+      ]
+    },
+    {
+      "$comment": "Goibniu, gas giant: 73,424.5 km (1 bar) at 5.13 AU (phase 45°, placeholder). Its ring (99,100–113,800 km) is not modelled.",
+      "id": "goibniu",
+      "parent": "nova-reach",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [5.4265996e11, 5.4265996e11, 0],
+      "body": {
+        "name": "Goibniu",
+        "radius": 7.34245e7
+      },
+      "gravity": [
+        { "type": "pointMass", "gm": 1.19182e17 }
+      ]
+    },
+    {
+      "$comment": "Goibniu's dwarf moon, Safford's host. Placeholders: 15 km radius, 130,000 km from Goibniu (just outside the ring's 113,800 km outer edge), 60° from the sunward direction. Occludes only: no gravity of its own (too small to matter).",
+      "id": "safford-host",
+      "parent": "goibniu",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [3.3646476e7, -1.2557036e8, 0],
+      "body": {
+        "name": "Safford host",
+        "radius": 15000
+      }
+    },
+    {
+      "$comment": "Safford's non-rotating station frame (the despun spine every ring turns about), on the host's surface where canon anchors it, north and a little sunward. Its origin is Ring B's hub and its +Z points down at the host: along it, from the top, the docking cap (-411.0 m), Ring D's skeleton (-334.1), Ring C's twin (-216.75) and Ring C (-110.75), Ring B's twin (−38.5), Ring B (0), Ring A (38.5) and its counter-rotating pair (77), and the habitat anchor's raft (123.75 m). models/safford-nova-reach-anchor.glb (content tool: safford-anchor nova-reach): the spine, a truss you can float inside through every hub's ports; the raft and a pier up to a platform under the lowest hub's port; a 300 m bridge across the surface to the gate anchor and its three gate chambers, one per branch; and Ring D, halted at the Severance: a 150° stretch of its 25-deck frame (111.8–223.55 m), ribs, longerons and a few deck plates, standing still. The host has no collider: walk on the rafts and the bridge. Fixed to the host, which orbits, so it is in free fall.",
+      "id": "safford",
+      "parent": "safford-host",
+      "kind": "fixed",
+      "position": [-2097.6, -2097, 14830.1],
+      "orientation": [0.9951214, -0.00487841, 0.06934433, -0.07000738],
+      "model": "models/safford-nova-reach-anchor.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Safford Ring A, the original quad (Infrastructure §2.1, population 877): the four Year 0 arc-modules, all habitat now, extended to 45° each. This frame spins the co-rotating pair, opposite each other on one bearing: five decks at the 4.5 m pitch stacked outward from the 111.8 m inner wall (0.5 g) to 134.3 m (minor radius 11.25 m), floors 0.52–0.60 g, walls slanting with the circular hull; a hatch and ladder beside each spoke from deck to deck. A spoke per module.",
+      "id": "ring-a",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, 38.5],
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-ring-a.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Ring A's counter-rotating pair, on its own bearing, turning the other way at the same rate (the same model): with the co-rotating pair it cancels the quad's angular momentum.",
+      "id": "ring-a2",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, 77],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-ring-a.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Safford Ring B, the network's first full ring (Infrastructure §2.1; 3,508 with its twin): 2.000 rpm (ω = 0.20944 rad/s, ω²r = 4.904 m/s² at 111.8 m) about +Z; five decks at the 4.5 m pitch stacked outward from the 111.8 m inner wall (0.5 g) to 134.3 m (minor radius 11.25 m), floors 0.52–0.60 g, walls slanting with the circular hull; a hatch and ladder beside each spoke from deck to deck. Four spokes, glazed inner wall, windows in the side walls, floor panes in deck 4.",
+      "id": "ring-b",
+      "parent": "safford",
+      "kind": "rotating",
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-ring-b.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Ring B's twin: the second habitable ring that replaced its ballast counter-ring, turning the other way at the same rate (the same model), so the pair balances with no ballast.",
+      "id": "ring-b2",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -38.5],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-ring-b.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Safford Ring C, the newest completed ring (Infrastructure §2.1; 34,940 with its twin): the same 111.8 m anchor and 2.000 rpm, stacked to 20 decks (minor radius 45 m, 111.8–201.8 m, floors 0.52–0.89 g). Six spokes 60° apart; a hatch and ladder beside each from deck to deck (canon: a local lift); the retail concourse on decks 10–11 (paved; a Concourse marker).",
+      "id": "ring-c",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -110.75],
+      "angularVelocity": [0, 0, 0.20944],
+      "model": "models/safford-ring-c.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Ring C's twin, turning the other way at the same rate (the same model).",
+      "id": "ring-c2",
+      "parent": "safford",
+      "kind": "rotating",
+      "position": [0, 0, -216.75],
+      "angularVelocity": [0, 0, -0.20944],
+      "model": "models/safford-ring-c.glb",
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Goibniu's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "goibniu-view",
+      "parent": "goibniu",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-1.8040313e7, -2.0620173e8, 7.5337974e7],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Nova Reach I's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "nova-reach-i-view",
+      "parent": "nova-reach-i",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [5.842257e6, 1.0119086e7, 4.2528153e6],
+      "walkable": true
+    },
+    {
+      "$comment": "Open space three radii from Nova Reach II's centre, starting on the sunlit side 20° north of its orbital plane, on a circular orbit about it (inclined 20°): a fast travel viewpoint that faces the body on arrival.",
+      "id": "nova-reach-ii-view",
+      "parent": "nova-reach-ii",
+      "kind": "orbit",
+      "orbit": {},
+      "position": [-1.1726743e7, 6.7704383e6, 4.9284761e6],
+      "walkable": true
+    }
+  ],
+  "spawn": {
+    "frame": "ring-b",
+    "marker": "Spawn"
+  },
+  "travelPoints": [
+    {
+      "id": "safford-deck",
+      "name": "Safford — Ring B deck",
+      "frame": "ring-b",
+      "marker": "Spawn"
+    },
+    {
+      "id": "safford-hub",
+      "name": "Safford — inside the spine by Ring B's hub",
+      "frame": "safford",
+      "position": [0, 0, -20],
+      "facing": [0, 0, 1]
+    },
+    {
+      "id": "safford-ring-a",
+      "name": "Safford — Ring A deck",
+      "frame": "ring-a",
+      "marker": "Spawn"
+    },
+    {
+      "id": "safford-ring-c",
+      "name": "Safford — Ring C concourse",
+      "frame": "ring-c",
+      "marker": "Concourse"
+    },
+    {
+      "id": "safford-ring-d",
+      "name": "Safford — Ring D skeleton",
+      "frame": "safford",
+      "position": [0, 60, -334.1],
+      "facing": [0, 1, 0]
+    },
+    {
+      "id": "safford-gate",
+      "name": "Safford — gate anchor",
+      "frame": "safford",
+      "marker": "Gate"
+    },
+    {
+      "id": "goibniu",
+      "name": "Goibniu — sunlit side",
+      "frame": "goibniu-view",
+      "position": [0, 0, 0],
+      "faceToward": "goibniu"
+    },
+    {
+      "id": "nova-reach-i",
+      "name": "Nova Reach I — sunlit side",
+      "frame": "nova-reach-i-view",
+      "position": [0, 0, 0],
+      "faceToward": "nova-reach-i"
+    },
+    {
+      "id": "nova-reach-ii",
+      "name": "Nova Reach II — sunlit side",
+      "frame": "nova-reach-ii-view",
+      "position": [0, 0, 0],
+      "faceToward": "nova-reach-ii"
+    }
+  ]
+}

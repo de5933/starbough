@@ -65,4 +65,22 @@ public readonly record struct FrameKinematics(
         var v = root.Velocity - Velocity - Vector3d.Cross(AngularVelocity, r);
         return new KinematicState(Orientation.InverseRotate(r), Orientation.InverseRotate(v));
     }
+
+    /// <summary>Converts a rigid body's local state (frame axes) to the inertial root.</summary>
+    public RigidState ToRoot(RigidState local)
+    {
+        var point = ToRoot(local.Point);
+        return new RigidState(point.Position, point.Velocity,
+            (Orientation * local.Orientation).Normalized(),
+            AngularVelocity + Orientation.Rotate(local.AngularVelocity));
+    }
+
+    /// <summary>Converts a rigid body's inertial root state to this frame's local state (frame axes).</summary>
+    public RigidState FromRoot(RigidState root)
+    {
+        var point = FromRoot(root.Point);
+        return new RigidState(point.Position, point.Velocity,
+            (Orientation.Conjugate() * root.Orientation).Normalized(),
+            Orientation.InverseRotate(root.AngularVelocity - AngularVelocity));
+    }
 }

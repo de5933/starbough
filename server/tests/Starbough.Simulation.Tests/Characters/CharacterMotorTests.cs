@@ -8,6 +8,26 @@ public class CharacterMotorTests
     private static readonly CharacterSettings Settings = new();
 
     [Fact]
+    public void LadderUp_points_away_from_gravity_along_the_ladder()
+    {
+        var axis = new Vector3d(0, -1, 0);
+        // Gravity toward +y (down the ladder's axis reversed): up is −y, the axis's own way.
+        Assert.Equal(axis, CharacterMotor.LadderUp(axis, new Vector3d(0.3, 2, 0), 0.05, () => throw new InvalidOperationException("no coin needed")));
+        Assert.Equal(-axis, CharacterMotor.LadderUp(axis, new Vector3d(0, -2, 0), 0.05, () => throw new InvalidOperationException("no coin needed")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LadderUp_without_gravity_along_the_ladder_tosses_a_coin(bool heads)
+    {
+        var axis = Vector3d.UnitY;
+        var expected = heads ? axis : -axis;
+        Assert.Equal(expected, CharacterMotor.LadderUp(axis, Vector3d.Zero, 0.05, () => heads));
+        Assert.Equal(expected, CharacterMotor.LadderUp(axis, new Vector3d(5, 0.01, 0), 0.05, () => heads)); // across it
+    }
+
+    [Fact]
     public void SteerUp_turns_by_at_most_the_given_angle()
     {
         var up = CharacterMotor.SteerUp(Vector3d.UnitY, Vector3d.UnitX, 0.1);
@@ -59,5 +79,36 @@ public class CharacterMotorTests
 
         var floating = CharacterMotor.Rcs(input with { Thrust = 2 }, view, Vector3d.UnitY, floating: true, Settings);
         TestMath.Close(new Vector3d(0, 1, -1).Normalized() * 2, floating, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(20, 3)] // impulse-limited: 60 N·s / 20 kg
+    [InlineData(2, 10)] // speed-limited: 10 m/s, so only 20 N·s
+    public void Throw_conserves_momentum_and_caps_the_speed_of_light_objects(double mass, double speed)
+    {
+        var view = new Vector3d(0, 0, -2);
+        var (thrown, recoil) = CharacterMotor.Throw(view, mass, Settings.Mass, Settings);
+        TestMath.Close(new Vector3d(0, 0, -speed), thrown, 1e-12);
+        TestMath.Close(Vector3d.Zero, thrown * mass + recoil * Settings.Mass, 1e-12);
+    }
+
+    [Fact]
+    public void Brake_opposes_motion_at_the_thrust_setting_and_stops_in_v_over_a()
+    {
+        const double dt = 1.0 / 60, strength = 2;
+        var v = new Vector3d(3, 0, -4); // 5 m/s
+        TestMath.Close(v.Normalized() * -strength, CharacterMotor.Brake(v, dt, strength), 1e-12);
+
+        // Integrated, it comes to rest exactly at t = v / a = 2.5 s, never overshooting.
+        var t = 0.0;
+        while (v != Vector3d.Zero && t < 10)
+        {
+            v += CharacterMotor.Brake(v, dt, strength) * dt;
+            t += dt;
+        }
+
+        Assert.Equal(Vector3d.Zero, v);
+        Assert.Equal(5 / strength, t, 1e-9);
+        Assert.Equal(Vector3d.Zero, CharacterMotor.Brake(Vector3d.Zero, dt, strength));
     }
 }

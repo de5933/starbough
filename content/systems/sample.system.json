@@ -1,5 +1,5 @@
 {
-  "$comment": "Sample system for M1. Schema: Starbough.Simulation/Content/SystemDefinition.cs. Units: metres, seconds, kilograms. Vectors are [x, y, z] in the parent frame's axes; orientations are [x, y, z, w].",
+  "$comment": "Sample system for M2. Schema: Starbough.Simulation/Content/SystemDefinition.cs. Units: metres, seconds, kilograms. Vectors are [x, y, z] in the parent frame's axes; orientations are [x, y, z, w].",
   "name": "Sample System",
   "frames": [
     {
@@ -7,10 +7,30 @@
       "kind": "inertial"
     },
     {
-      "id": "station",
+      "$comment": "The star, at the system's origin: a sphere that shines (radius m, luminosity W, effective temperature K for its colour; Sun-like) and pulls (GM m³/s²: the Sun's).",
+      "id": "sun",
       "parent": "system",
       "kind": "fixed",
-      "position": [0, 0, 0]
+      "position": [0, 0, 0],
+      "body": { "name": "Sun", "radius": 6.957e8, "luminosity": 3.828e26, "temperature": 5772 },
+      "gravity": [{ "type": "pointMass", "gm": 1.32712e20 }]
+    },
+    {
+      "$comment": "A K-type companion (0.7 R☉, 0.2 L☉, 4,400 K), 0.62 AU from the station: about half the main sun's light there, so everything casts two shadows, one white and one orange. Not physical: it has no gravity and rides along with the station so the two shadows last; it is here to show multiple suns.",
+      "id": "companion",
+      "parent": "station",
+      "kind": "fixed",
+      "position": [0, 8.976e10, 2.0e10],
+      "body": { "name": "Companion", "radius": 4.87e8, "luminosity": 7.656e25, "temperature": 4400 }
+    },
+    {
+      "$comment": "Non-rotating station frame on a circular orbit 1 AU from the sun in the orbital (XY) plane (a year round, clockwise seen from +Z). It is in free fall, so the sun's pull and the orbit cancel aboard. Walkable with no model: open space, where anything that leaves the ring or the ship floats. The orbit's gm is the sun's: the station's parent is the system frame, which has no gravity of its own.",
+      "id": "station",
+      "parent": "system",
+      "kind": "orbit",
+      "orbit": { "gm": 1.32712e20 },
+      "position": [1.496e11, 0, 0],
+      "walkable": true
     },
     {
       "$comment": "100 m deck radius; ω = √(g / r) gives 1 g at the deck (about 3 rpm).",
@@ -20,7 +40,32 @@
       "angularVelocity": [0, 0, 0.31321],
       "model": "models/ring.glb",
       "walkable": true
+    },
+    {
+      "$comment": "Docked on the spin axis, aft port against the hub's north port (ship +Y = station +Z). Flight plan, 220 s round trip: 120 s docked; burn out at 0.5 g; flip; burn back through zero; flip; burn to a stop at the dock. Farthest point ≈ 2.9 km.",
+      "id": "ship",
+      "parent": "station",
+      "kind": "ship",
+      "position": [0, 0, 12.6],
+      "orientation": [0.7071067811865476, 0, 0, 0.7071067811865476],
+      "model": "models/ship.glb",
+      "walkable": true,
+      "motion": {
+        "repeat": true,
+        "segments": [
+          { "duration": 120 },
+          { "duration": 20, "acceleration": [0, 0, 4.9] },
+          { "duration": 10, "turn": [3.141592653589793, 0, 0] },
+          { "duration": 40, "acceleration": [0, 0, -4.9] },
+          { "duration": 10, "turn": [-3.141592653589793, 0, 0] },
+          { "duration": 20, "acceleration": [0, 0, 4.9] }
+        ]
+      }
     }
   ],
-  "spawn": { "frame": "ring", "marker": "Spawn" }
+  "spawn": { "frame": "ring", "marker": "Spawn" },
+  "travelPoints": [
+    { "id": "ring-deck", "name": "Ring deck", "frame": "ring", "marker": "Spawn" },
+    { "$comment": "Open space off the ring's rim, clear of the ship's flight path (station +Z), looking back at the station.", "id": "station-view", "name": "Outside the station", "frame": "station", "position": [200, 0, 40], "facing": [-1, 0, -0.2] }
+  ]
 }

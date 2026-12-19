@@ -42,13 +42,15 @@ export class ServerConnection {
     };
     socket.onmessage = (event) => {
       if (typeof event.data !== "string") return;
-      const message = parseServerMessage(event.data);
-      if (message) {
-        this.events.onMessage(message);
+      // Check the version first: an older server's hello may still parse (newer fields are optional), but it lacks
+      // what this client expects, so say "restart the server" rather than run on half the data.
+      const version = incompatibleServerVersion(event.data);
+      if (version !== null) {
+        this.events.onIncompatibleServer?.(version);
         return;
       }
-      const version = incompatibleServerVersion(event.data);
-      if (version !== null) this.events.onIncompatibleServer?.(version);
+      const message = parseServerMessage(event.data);
+      if (message) this.events.onMessage(message);
     };
     socket.onclose = () => {
       this.socket = null;

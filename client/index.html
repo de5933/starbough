@@ -13,13 +13,32 @@
         background: rgba(0, 0, 0, 0.55); border-radius: 4px; white-space: pre;
         pointer-events: none;
       }
-      #hud { top: 8px; left: 8px; }
-      #help { bottom: 8px; left: 8px; }
+      #status { top: 40%; left: 50%; transform: translateX(-50%); text-align: center; display: none; }
+      #axes { position: fixed; top: 8px; right: 8px; cursor: pointer; }
       #prompt {
         position: fixed; left: 50%; top: 54%; transform: translateX(-50%);
         font: 14px/1.4 ui-monospace, monospace; color: #ffd36a; text-shadow: 0 0 4px #000;
         pointer-events: none; display: none;
       }
+      #notice {
+        position: fixed; left: 50%; top: 16%; transform: translateX(-50%); padding: 4px 12px;
+        font: 15px/1.4 ui-monospace, monospace; color: #dfe8f0; background: rgba(0, 0, 0, 0.45); border-radius: 4px;
+        white-space: pre; pointer-events: none; display: none;
+      }
+      #autopilot { left: 12px; bottom: 12px; font-size: 13px; color: #dfe8f0; display: none; }
+      #velocity, #labels { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      #menu {
+        top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; max-height: 80vh; overflow-y: auto;
+        padding: 10px 14px; font-size: 14px; background: rgba(0, 0, 0, 0.75); pointer-events: auto; display: none;
+      }
+      #menu .menu-heading { color: #8ab; margin: 8px 0 2px; }
+      #menu .menu-heading:first-child { margin-top: 0; }
+      #menu .menu-item { padding: 1px 6px; border-radius: 3px; cursor: pointer; }
+      #menu .menu-item.selected { background: rgba(120, 170, 220, 0.3); color: #fff; }
+      #menu .menu-help { color: #789; margin-top: 10px; font-size: 12px; }
+      #menu .menu-bindings { display: grid; grid-template-columns: max-content minmax(0, 420px); gap: 2px 16px; margin: 4px 0 8px; }
+      #menu .menu-key { color: #ffd36a; }
+      #menu .menu-action { white-space: normal; }
       #crosshair {
         position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
         border-radius: 50%; background: rgba(255, 255, 255, 0.6); pointer-events: none;
@@ -28,18 +47,15 @@
   </head>
   <body>
     <canvas id="view"></canvas>
-    <div id="hud" class="panel">connecting…</div>
+    <div id="status" class="panel"></div>
+    <canvas id="axes" title="Axes: X red, Y green, Z blue. Click to switch between the star system's (Z is stellar north) and the local frame's. Yellow: felt acceleration."></canvas>
+    <canvas id="velocity"></canvas>
+    <canvas id="labels"></canvas>
     <div id="crosshair"></div>
     <div id="prompt"></div>
-    <div id="help" class="panel">Click to capture the mouse (Esc releases it)
-WASD   walk (thrust when floating)   mouse  look
-Space  jump                          Q / E  roll
-C      crouch (toggle)
-Shift  RCS up                        Ctrl   RCS down
-Wheel  RCS strength                  F      interact (see prompt):
-                                            climb ladder, pick up / drop crate
-G      drop a crate (red disc marks straight down)
-V      first / third person</div>
+    <div id="notice"></div>
+    <div id="autopilot" class="panel"></div>
+    <div id="menu" class="panel"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
