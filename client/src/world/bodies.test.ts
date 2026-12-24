@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FrameInfo } from "../net/protocol";
+import { rotate } from "../math/vec";
+import type { FrameInfo, SurfaceInfo } from "../net/protocol";
 import { blackbodyColour, SOLAR_TEMPERATURE } from "./blackbody";
 import { bodiesUnderfoot, BODY_DISTANCE, bodyColour, bodyImpostors, GAS_GIANT_RADIUS, impostorRadius, MODEL_RANGE } from "./bodies";
 import { ORIGIN, type Pose } from "./frames";
@@ -22,6 +23,26 @@ describe("impostorRadius", () => {
 
   it("never exceeds the render distance", () => {
     expect(impostorRadius(10, 5, 1000)).toBe(1000);
+  });
+});
+
+const surface: SurfaceInfo = {
+  type: "rocky", colours: [[0.4, 0.3, 0.2], [0.2, 0.1, 0], [1, 1, 1]], seed: 1, detail: 0.5, craters: 0, caps: 0, scar: 0, lights: 0,
+  locked: true, tilt: 0,
+};
+
+describe("a body with a surface", () => {
+  it("turns a locked moon's +X to its parent", () => {
+    const moon: FrameInfo = { ...frame("moon", 1e6), parent: "planet", body: { radius: 1e6, surface } };
+    const poses = new Map<string, Pose>([["planet", at([AU, 0, 0])], ["moon", at([AU, 4e8, 0])]]);
+    const list = bodyImpostors([frame("planet", 6.4e6), moon], poses, at([AU - 1e9, 0, 0]), [0, 0, 0]);
+    const facing = rotate(list.find((b) => b.id === "moon")!.orientation, [1, 0, 0]);
+    expect(facing[1]).toBeCloseTo(-1, 9);
+  });
+
+  it("is its surface's overall colour from afar, unless it has a colour of its own", () => {
+    bodyColour({ radius: 1e6, surface }).forEach((c, i) => expect(c).toBeCloseTo([0.3, 0.2, 0.1][i], 9));
+    expect(bodyColour({ radius: 1e6, surface, colour: [0.1, 0.2, 0.3] })).toEqual([0.1, 0.2, 0.3]);
   });
 });
 

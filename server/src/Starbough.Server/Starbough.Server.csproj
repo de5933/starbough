@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <ProjectReference Include="..\Starbough.Simulation\Starbough.Simulation.csproj" />
+    <ProjectReference Include="..\Starbough.Hosting\Starbough.Hosting.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

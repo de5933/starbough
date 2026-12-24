@@ -12,7 +12,7 @@ import type { Vec3 } from "../math/vec";
 import { AVATAR_CLIPS, blendWeights, chooseClip, headTurn, onlyClip, type AvatarClip, type AvatarMotion, type ClipWeights } from "./avatarAnimation";
 
 /** The player model (content/README.md): a rigged figure, origin between the feet, up +Y, facing −Z. */
-export const AVATAR_URL = "/models/avatar.glb";
+export const AVATAR_URL = `${import.meta.env.BASE_URL}models/avatar.glb`;
 
 /** What a placed avatar needs each frame: its motion, and the body's heading and gaze (unit, the player's frame axes). */
 export interface AvatarState extends AvatarMotion {

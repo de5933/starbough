@@ -50,7 +50,8 @@
       "position": [3.8147457e9, -6.6073334e9, 0],
       "body": {
         "name": "Danu b",
-        "radius": 4.0449e6
+        "radius": 4.0449e6,
+        "surface": {"type": "rocky", "colours": [[0.2, 0.165, 0.14], [0.1, 0.085, 0.078], [0.33, 0.28, 0.22]], "seed": 21, "detail": 0.7, "craters": 0.9, "locked": true}
       },
       "gravity": [
         { "type": "pointMass", "gm": 1.1998e14 }
@@ -65,7 +66,8 @@
       "position": [-2.0664674e10, 7.5213263e9, 0],
       "body": {
         "name": "Lugh",
-        "radius": 6.2133e6
+        "radius": 6.2133e6,
+        "surface": {"type": "eyeball", "colours": [[0.56, 0.6, 0.24], [0.31, 0.38, 0.16], [0.78, 0.85, 0.9]], "seed": 22, "detail": 0.7, "lights": 0.7, "locked": true, "atmosphere": {"colour": [0.28, 0.5, 0.95], "density": 0.8}}
       },
       "gravity": [
         { "type": "pointMass", "gm": 2.6507e14 }
@@ -80,7 +82,8 @@
       "position": [1.1886665e10, 4.4361637e10, 0],
       "body": {
         "name": "Danu d",
-        "radius": 4.7097e6
+        "radius": 4.7097e6,
+        "surface": {"type": "rocky", "colours": [[0.44, 0.37, 0.27], [0.27, 0.23, 0.17], [0.7, 0.7, 0.68]], "seed": 23, "detail": 0.5, "craters": 0.35, "caps": 0.2, "day": 97200, "tilt": 9, "atmosphere": {"colour": [0.6, 0.62, 0.7], "density": 0.2}}
       },
       "gravity": [
         { "type": "pointMass", "gm": 1.9571e14 }
@@ -95,7 +98,8 @@
       "position": [-1.4712428e11, -1.7533588e11, 0],
       "body": {
         "name": "Danu Belt 1",
-        "radius": 75800
+        "radius": 75800,
+        "surface": {"type": "rocky", "colours": [[0.1, 0.095, 0.09], [0.06, 0.058, 0.056], [0.18, 0.17, 0.16]], "seed": 24, "detail": 0.5, "craters": 0.9, "day": 25200}
       },
       "gravity": [
         { "type": "pointMass", "gm": 3.604e8 }
@@ -110,7 +114,8 @@
       "position": [2.9942691e11, 1.0898248e11, 0],
       "body": {
         "name": "Danu Belt 2",
-        "radius": 71520
+        "radius": 71520,
+        "surface": {"type": "rocky", "colours": [[0.14, 0.12, 0.1], [0.085, 0.072, 0.062], [0.22, 0.2, 0.17]], "seed": 25, "detail": 0.5, "craters": 0.9, "day": 32400}
       },
       "gravity": [
         { "type": "pointMass", "gm": 3.204e8 }
@@ -125,7 +130,9 @@
       "position": [-4.5178557e11, 7.8251556e11, 0],
       "body": {
         "name": "Mannannán",
-        "radius": 6.87253e7
+        "radius": 6.87253e7,
+        "surface": {"type": "banded", "colours": [[0.8, 0.66, 0.45], [0.4, 0.22, 0.11], [0.47, 0.42, 0.35]], "seed": 26, "detail": 1, "day": 39600, "tilt": 14, "atmosphere": {"colour": [0.85, 0.72, 0.5], "density": 0.35}},
+        "ring": {"inner": 84636300, "outer": 148067900, "colour": [0.7, 0.6, 0.46], "opacity": 0.9}
       },
       "gravity": [
         { "type": "pointMass", "gm": 1.00846e17 }
@@ -140,7 +147,8 @@
       "position": [-5.9510762e11, -2.2209719e12, 0],
       "body": {
         "name": "Danu f",
-        "radius": 2.23037e7
+        "radius": 2.23037e7,
+        "surface": {"type": "banded", "colours": [[0.33, 0.6, 0.66], [0.24, 0.5, 0.6], [0.46, 0.7, 0.72]], "seed": 27, "detail": 0.25, "day": 57600, "tilt": 24, "atmosphere": {"colour": [0.45, 0.8, 0.9], "density": 0.5}}
       },
       "gravity": [
         { "type": "pointMass", "gm": 5.6761e15 }
@@ -155,7 +163,8 @@
       "position": [-1.1970705e8, -3.2889242e8, 0],
       "body": {
         "name": "Boann",
-        "radius": 5.5e5
+        "radius": 5.5e5,
+        "surface": {"type": "ice", "colours": [[0.78, 0.8, 0.81], [0.56, 0.6, 0.64], [0.45, 0.25, 0.15]], "seed": 28, "detail": 0.7, "craters": 0.08, "locked": true}
       },
       "gravity": [
         { "type": "pointMass", "gm": 5.940e10 }
@@ -170,7 +179,8 @@
       "position": [0, 4.2e8, 0],
       "body": {
         "name": "Mannannán II",
-        "radius": 3.705e5
+        "radius": 3.705e5,
+        "surface": {"type": "ice", "colours": [[0.52, 0.51, 0.49], [0.36, 0.35, 0.34], [0.34, 0.29, 0.24]], "seed": 29, "detail": 0.35, "craters": 0.8, "locked": true}
       },
       "gravity": [
         { "type": "pointMass", "gm": 8.3162e+10 }
@@ -185,7 +195,8 @@
       "position": [-4.5301157e8, 7.9878162e7, 0],
       "body": {
         "name": "Mannannán III",
-        "radius": 3.8e5
+        "radius": 3.8e5,
+        "surface": {"type": "ice", "colours": [[0.46, 0.47, 0.48], [0.31, 0.32, 0.34], [0.3, 0.27, 0.24]], "seed": 30, "detail": 0.4, "craters": 0.7, "locked": true}
       },
       "gravity": [
         { "type": "pointMass", "gm": 6.6876e+10 }
@@ -200,7 +211,8 @@
       "position": [5.3472159e8, -2.4934477e8, 0],
       "body": {
         "name": "Safford host",
-        "radius": 31500
+        "radius": 31500,
+        "surface": {"type": "rocky", "colours": [[0.3, 0.285, 0.265], [0.2, 0.19, 0.18], [0.42, 0.41, 0.39]], "seed": 31, "detail": 0.5, "craters": 0.8, "locked": true}
       }
     },
     {
@@ -280,6 +292,39 @@
   "spawn": {
     "frame": "arc-module",
     "marker": "Spawn"
+  },
+  "sky": {
+    "$comment": "Danu Galaxy, a barred spiral (SBb; Cosmology §1.2, §4): blue-white star-forming knots and dust lanes. Not the band canon mentions: Danu is placed one disc radius off the plane, above the disc, so the whole barred pinwheel hangs on one side of the sky, 28° from face-on, and the other side is nearly empty. Placeholders, not canon: that vantage, the centre's direction (38° below the orbital plane), and the disc's proportions.",
+    "stars": 22000,
+    "starTemperature": [3500, 9500],
+    "clustered": 0.72,
+    "saturation": 1.8,
+    "galaxy": [
+      {
+        "type": "disc",
+        "centre": [-0.646, -0.452, -0.616],
+        "pole": [0.469, 0.086, 0.879],
+        "axis": [0.857, -0.284, -0.43],
+        "scaleLength": 0.3,
+        "brightness": 0.75,
+        "temperature": 4600,
+        "arms": 2,
+        "pitch": 17,
+        "armTemperature": 10500,
+        "bar": 0.3,
+        "dust": 0.7,
+        "knots": 420,
+        "hii": 0.12
+      },
+      {
+        "type": "spheroid",
+        "centre": [-9.221, -6.457, -8.795],
+        "pole": [0.469, 0.086, 0.879],
+        "axisRatio": 0.6,
+        "brightness": 0.4,
+        "temperature": 4300
+      }
+    ]
   },
   "travelPoints": [
     {

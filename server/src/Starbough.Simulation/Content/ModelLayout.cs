@@ -1,5 +1,6 @@
 using System.Numerics;
 using SharpGLTF.Schema2;
+using SharpGLTF.Validation;
 using Starbough.Simulation.Mathematics;
 
 namespace Starbough.Simulation.Content;
@@ -89,6 +90,12 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
 
     public static ModelLayout Load(string path) => FromModel(ModelRoot.Load(path));
 
+    /// <summary>
+    /// Reads a <c>.glb</c> file's bytes, for hosts with no file system (the browser). Unvalidated, which is far quicker:
+    /// it is for this repository's content, which the tests and the server load through <see cref="Load"/>.
+    /// </summary>
+    public static ModelLayout Parse(byte[] glb) => FromModel(ModelRoot.ParseGLB(glb, new ReadSettings { Validation = ValidationMode.Skip }));
+
     public static ModelLayout FromModel(ModelRoot model)
     {
         var colliders = new List<OrientedBox>();
@@ -98,10 +105,9 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
         var meshes = new List<ColliderMesh>();
         var doors = new List<OrientedBox>();
 
-        foreach (var node in model.DefaultScene.VisualChildren.SelectMany(Flatten))
+        foreach (var (node, world) in model.DefaultScene.VisualChildren.SelectMany(n => Flatten(n, Matrix4x4.Identity)))
         {
             var name = node.Name ?? "";
-            var world = node.WorldMatrix;
             if (!Matrix4x4.Decompose(world, out var scale, out var rotation, out var translation))
             {
                 throw new InvalidDataException($"Node '{name}' has a non-decomposable transform");
@@ -165,7 +171,15 @@ public sealed record ModelLayout(IReadOnlyList<OrientedBox> Colliders, IReadOnly
         return new ColliderMesh(name, vertices, indices);
     }
 
-    private static IEnumerable<Node> Flatten(Node node) => node.VisualChildren.SelectMany(Flatten).Prepend(node);
+    /// <summary>
+    /// The node and everything under it, with their world transforms. (<c>Node.WorldMatrix</c> would search every node for
+    /// the parent, each time: half a minute in the browser for a model of 16,000 nodes.)
+    /// </summary>
+    private static IEnumerable<(Node Node, Matrix4x4 World)> Flatten(Node node, Matrix4x4 parent)
+    {
+        var world = node.LocalMatrix * parent;
+        return node.VisualChildren.SelectMany(n => Flatten(n, world)).Prepend((node, world));
+    }
 
     private static (Vector3 Min, Vector3 Max) MeshBounds(Mesh mesh)
     {

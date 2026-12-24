@@ -1,0 +1,9 @@
+flashlight performance hit on toggle
+
+doors and airlocks, operated manually
+
+textures
+
+auto hohmann transfers. player sits down in the pilot's seat and sets the destination. the ship calculates the trajectory and executes the maneuvers
+
+tweak vignette and chromatic aberation, add film grain (tricks human eyes into adding detail)

@@ -2,7 +2,8 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Profiler, profiling } from "./debug/profile";
 import { Controls } from "./input/controls";
 import { add, conjugate, rotate, scale, type Vec3 } from "./math/vec";
-import { ServerConnection, type ConnectionState } from "./net/connection";
+import { ServerConnection, type Connection, type ConnectionEvents, type ConnectionState } from "./net/connection";
+import { LocalConnection } from "./net/localConnection";
 import { PROTOCOL_VERSION, type EntityState, type HelloMessage, type ServerMessage } from "./net/protocol";
 import { AxisGizmo } from "./scene/axes";
 import { SkyLabels, type LabelTarget } from "./scene/labels";
@@ -128,15 +129,24 @@ let lights: Starlight[] = [];
 
 const now = () => performance.now() / 1000;
 
-const connection = new ServerConnection(ServerConnection.defaultUrl(window.location), {
+/** `?server=ws://host:port/ws`: play on that multiplayer server instead of in this browser. */
+const serverUrl = new URLSearchParams(window.location.search).get("server");
+/** Where a new player starts. */
+const DEFAULT_WORLD = "nova-reach";
+
+const events: ConnectionEvents = {
   onStateChange(next) {
     state = next;
   },
   onIncompatibleServer(version) {
-    problem =
-      `The server speaks protocol v${version}, this client needs v${PROTOCOL_VERSION}.\n` +
+    problem = !serverUrl
+      ? `The simulation speaks protocol v${version}, this client needs v${PROTOCOL_VERSION}.\nRebuild it: cd client && npm run sim`
+      : `The server speaks protocol v${version}, this client needs v${PROTOCOL_VERSION}.\n` +
       "An older server is probably still running on port 5080: stop it, then start\n" +
       "this branch's server (cd server && dotnet run --project src/Starbough.Server).";
+  },
+  onError(error) {
+    problem = `The simulation failed: ${error}`;
   },
   onMessage(message: ServerMessage) {
     switch (message.type) {
@@ -145,6 +155,7 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         problem = "";
         hello = message;
         world.reset();
+        world.setSky(message.system.sky);
         snapshots.clear();
         view = message.player.facing;
         cameraUp = [0, 1, 0];
@@ -167,7 +178,10 @@ const connection = new ServerConnection(ServerConnection.defaultUrl(window.locat
         break; // the pings keep the connection warm; nothing shows the round trip now
     }
   },
-});
+};
+const connection: Connection = serverUrl
+  ? new ServerConnection(serverUrl, events)
+  : new LocalConnection((profiling ? startAt?.get("world") : savedSession?.place?.world) ?? DEFAULT_WORLD, events);
 connection.connect();
 setInterval(() => connection.send({ type: "ping", clientTime: performance.now() }), 1000);
 
@@ -212,7 +226,7 @@ function loadFrameModels(h: HelloMessage): void {
   for (const frame of h.system.frames) {
     if (!frame.model) continue;
     const model = frame.model;
-    world.loadModel(frame.id, `/${model}`).catch((error: unknown) => console.warn(`Could not load ${model}`, error));
+    world.loadModel(frame.id, `${import.meta.env.BASE_URL}${model}`).catch((error: unknown) => console.warn(`Could not load ${model}`, error));
   }
 }
 
@@ -310,7 +324,7 @@ engine.runRenderLoop(() => {
     world.setFramePoses(relative);
     world.setStars(conjugate(here.orientation));
     lights = starlight(hello.system.frames, poses, self.frame, camera);
-    const impostors = bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame));
+    const impostors = bodyImpostors(hello.system.frames, poses, here, camera, lights.map((l) => l.frame), undefined, sample.time);
     world.setBodies(impostors, bodiesUnderfoot(hello.system.frames, self.frame));
     skyLabels.draw(
       controls.labels ? labelTargets(hello, impostors, lights) : [],
@@ -389,7 +403,7 @@ function updateNotices(): void {
  */
 function statusText(self: EntityState | undefined): string {
   if (problem) return "⚠ " + problem;
-  if (state !== "open") return `Waiting for the server at ${ServerConnection.defaultUrl(window.location)} …`;
+  if (state !== "open") return serverUrl ? `Waiting for the server at ${serverUrl} …` : "Loading …";
   if (!hello) return "Connected; waiting for the server's hello …";
   if (!self?.gravity) return "Waiting for your player to spawn …";
   if (!controls.locked && !menu.isOpen) return "Click to play   ·   Tab: worlds, fast travel and controls";

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 
+using Starbough.Hosting;
 namespace Starbough.Server.Networking;
 
 public sealed class ConnectionRegistry(ILogger<ConnectionRegistry> logger)

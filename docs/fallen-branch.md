@@ -53,6 +53,8 @@ Distances from the primary; phase = angle in the XY plane from +X (placeholder t
 Station: `safford` (`models/safford-nova-reach-anchor.glb`, 123.75 m above the host) → `ring-a` / `ring-a2` (`safford-ring-a.glb`, at z 38.5 / 77), `ring-b` / `ring-b2` (`safford-ring-b.glb`, 0 / −38.5), `ring-c` / `ring-c2` (`safford-ring-c.glb`, −110.75 / −216.75); each pair counter-rotates. Ring D's skeleton is part of the anchor model.
 Travel points: Safford Ring B deck; Ring A deck; Ring C concourse; Ring D's works; the gate; inside the spine by Ring B's hub; Goibniu; Nova Reach I; Nova Reach II.
 
+Sky: Nova Reach Galaxy, a giant elliptical (E3), ancient and metal-poor (Cosmology §1.2, §3.2): no band, no dust, no nebulae, no blue giants. Three flattened (axis ratio 0.7–0.75) spheroids on one centre: the body (Nova Reach 0.9 core radii from its centre), a compact nucleus and a faint envelope, so a haze of stars fills the sky and gathers towards the centre. 36,000 resolved stars at 4,000–6,500 K, 60% clustered with the glow; colours saturated ×2, so they read pale gold to yellow (canon's "dim orange-red points" at the cool end, the brief's yellow haze overall).
+
 ### Danu (`danu.system.json`)
 
 | Frame | Body | Radius | Where |
@@ -72,6 +74,8 @@ Travel points: Safford Ring B deck; Ring A deck; Ring C concourse; Ring D's work
 Station: `safford` (`models/safford-danu-anchor.glb`) → `arc-module` (`models/safford-danu.glb`, 66.1 m / 33.9° arc) and `counterweights`.
 Travel points: Safford Danu deck; inside the hub; the gate; Mannannán; Boann; Lugh; Danu d; Danu f.
 
+Sky: Danu Galaxy, a barred spiral (SBb, Cosmology §1.2): a gold bar, two blue-white arms with star-forming knots, dust lanes. Danu is one disc radius from its centre and well above the disc, so the pinwheel is seen nearly face-on (28°) on one side of the sky, below the orbital plane, with almost nothing on the other.
+
 ### Obatala (`obatala.system.json`)
 
 | Frame | Body | Radius | Where |
@@ -89,6 +93,8 @@ Travel points: Safford Danu deck; inside the hub; the gate; Mannannán; Boann; L
 Station: `safford` (`models/safford-obatala-anchor.glb`) → `arc-module` (`models/safford-obatala.glb`, 39.7 m / 20.3° arc) and `counterweights`.
 Travel points: Safford Obatala deck; inside the hub; the gate; Olokun; Yemoja; Obatala f; Obatala e.
 
+Sky: Obatala Galaxy, a late spiral (Sc): four open arms, O and B stars, pink HII regions, a small bulge. Obatala is 0.75 disc radii from its centre and 0.41 below the disc, so the arms sweep over half the sky in steep perspective.
+
 ### Enlil (`enlil.system.json`)
 
 | Frame | Body | Radius | Where |
@@ -101,6 +107,8 @@ Travel points: Safford Obatala deck; inside the hub; the gate; Olokun; Yemoja; O
 Ereshkigal has a point mass (GM 1.594 × 10¹⁴ m³/s², 9.29 m/s² at the surface; on the pad 9.23, less the spin and the white dwarf's tide) and the settlement's site, `ereshkigal-site` (`models/ereshkigal-site.glb`), on the night side 33° from the antistellar point (Infrastructure §3: deep night side, intermediate zone; the planet hides Enlil A, 57° under the horizon). Cut-and-cover, nothing above ground but the landing pad (floodlight towers, beacons) and the radiator fields (canon ~104,000 m² in several spread-out fields; here 4 × 8 panels of 160 × 20 m = 102,400 m²). A ramp leads down to the habitation block's top level (canon: communal/civic), modelled as one 24 m hall under 3.1 m of cover.
 Station: `safford` → `arc-module` (`models/safford-enlil.glb`, 22.0 m / 11.3° arc) and `counterweights`, anchored on the host: `safford` sits on the host model's `Hub` marker at the top of the habitat anchor's pier (canon: two anchor clusters joined by a bridge, wide pier rafts on a rubble pile), its +Z (the docking port) down the pier, high enough that the arc sweeps 35 m clear of the highest rock. The gate anchor is a raft with a gate chamber 320 m off, joined by a bridge.
 Travel points: Safford Enlil deck; open space by the hub; the anchor raft on the host; the settlement's landing pad and civic hall; Ereshkigal's sunlit side; Ereshkigal's night side (where the settlement is; the planet eclipses the white dwarf there).
+
+Sky: Enlil Galaxy, a lenticular (S0): smooth, old, no arms, dust or star formation. Enlil is far outside it (1.7 disc radii from the centre, 16° off the plane), so it is one tilted lens of dim gold light in an almost empty sky.
 
 ## Safford habitat models
 
@@ -117,5 +125,8 @@ Chosen to make the worlds work; the bible has no value (TBD) or only a range:
 - **Enlil**: the rubble pile's size and shape (a lumpy, cratered 1.8 × 1.45 × 1.25 km ellipsoid, mean radius ~1.5 km), its density (2,000 kg/m³, so GM 1,487 m³/s² and surface gravity ~0.7 mm/s²: canon only says negligible), the anchors' layout (raft sizes, pier, a single gate chamber, bridge) and its phase 20° ahead of Ereshkigal (chosen so Ereshkigal never eclipses the white dwarf from the station; separation 0.036 AU, canon ~0.035 AU). Enlil c/d and the debris ring are not modelled.
 - **Safford stations**: the anchors' layout (raft sizes, pier, bridge length, chamber housings), hub radius and length, ballast size and truss, window and lamp spacing, spawn and chairs. The host bodies have no collider: the rafts and bridge are the walkable ground. The counter-rotating frames are not walkable (looked at only). Floor area runs ~5% under canon's 40 m² per resident (the polygon hull). Ring C's six spokes and Ring D's 150° of skeleton are engine choices. Nova Reach's stack along the spine (ring spacing 38.5 m, Ring C's pair beyond Ring B's) is ours.
 - **Travel points**: which bodies get one, and every viewpoint's distance (three radii), starting direction and orbit.
-- **Not modelled**: Goibniu's and Mannannán's rings (no ring bodies yet), atmospheres, and the galaxies' background skies.
+- **Nova Reach's sky**: the galactic centre's direction (30° above the orbital plane), Nova Reach's distance from it, the galaxy's pole, the nucleus's and envelope's sizes and brightnesses, and the colour saturation.
+- **The disc galaxies' skies**: each system's vantage, the directions, tilts, arm counts and proportions. The vantages depart from the bible on purpose, so that no sky looks like the Milky Way's: Cosmology §4 gives Danu "a real band of light" and §5 gives Obatala "the most 'textbook Milky Way' sky", which need a system inside its disc; here all three are well off the plane. The galaxies' types and features are the bible's.
+- **The planets' looks** (each body's `surface` and `ring`): the kinds of world and their features are Cosmology's: Goibniu hazy deep blue with a thin ring; Mannannán strongly banded with a bold one; Lugh an eyeball world of peridot rock, a wet substellar region, lights along the terminator and an ice cap on the dark side; Boann bright cracked ice with rusty stains; Yemoja under pale, unbroken cloud, without caps, 30 h day; Olokun featureless orange-tan haze, 22° tilt; Obatala b molten; Ereshkigal airless, saturated with craters, faintly yellow-green, with its quarries and mass-driver track. Ours: every exact colour and pattern (the maps are generated, so no crater or continent is canon), all other day lengths and tilts (Mannannán's 14° opens its ring to Safford's view), where Ereshkigal's workings lie on its map, and everything about the worlds the bible hardly describes: Nova Reach I and II, Danu's belt bodies, d and f, Mannannán II and III, Obatala d, e, f, h and i, Aganju and the Safford hosts.
+- **Not modelled**: rings as anything but a picture (no particles, no shadow on the planet), and atmospheres as anything but a glow (no drag, no sky from the ground).
 - **Luminosities** are derived (above), not stated in the bible.

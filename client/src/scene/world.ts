@@ -8,13 +8,17 @@ import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { CascadedShadowGenerator } from "@babylonjs/core/Lights/Shadows/cascadedShadowGenerator";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
-import type { Material } from "@babylonjs/core/Materials/material";
+import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -22,9 +26,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import { anyPerpendicular, cross, normalize, quatFromBasis, type Quat, type Vec3 } from "../math/vec";
-import type { DoorState, EntityState } from "../net/protocol";
+import type { DoorState, EntityState, SkyInfo, SpheroidComponent } from "../net/protocol";
 import { blackbodyColour } from "../world/blackbody";
 import type { BodyImpostor } from "../world/bodies";
+import { discAxes, discReach, type DiscMap } from "../world/galaxyDisc";
+import { paintDiscs, plainStars, skyGlow, skyLight, skyStars, spheroidsOf, type StarField } from "../world/sky";
 import type { Pose } from "../world/frames";
 import type { Starlight } from "../world/sunlight";
 import { BodyView, GROUND_LAYER, NON_BODY_LAYERS } from "./bodies";
@@ -57,6 +63,9 @@ const q4 = (q: Quat) => new Quaternion(q[0], q[1], q[2], q[3]);
  */
 const WORLD_GROUP = 1;
 
+/** Stars in the plain field of a system with no sky. */
+const PLAIN_STARS = 3000;
+
 /** Node names with these suffixes are volumes the simulation reads, never drawn (see content/README.md). */
 const HIDDEN_SUFFIXES = ["-colonly", "-ladder", "-bounds"];
 /** Sliding doors: drawn, each its own mesh, slid along its local +X by its width as it opens (see content/README.md). */
@@ -77,6 +86,10 @@ export class WorldView {
   readonly scene: Scene;
   readonly camera: UniversalCamera;
   private readonly stars: Mesh;
+  /** The galaxy's glow and its discs, behind the stars, if the system's sky has them. */
+  private galaxy: Mesh[] = [];
+  /** The sky drawn now, as setSky last had it (JSON). */
+  private skyKey = "null";
   private readonly frames = new Map<string, TransformNode>();
   private readonly loading = new Set<string>();
   private readonly entities = new Map<string, TransformNode>();
@@ -173,7 +186,8 @@ export class WorldView {
       }
     }
 
-    this.stars = createStars(scene, 3000, 1500);
+    this.stars = createStars(scene);
+    applyStars(this.stars, plainStars(PLAIN_STARS));
     this.stars.infiniteDistance = true; // always behind everything, however far the ship flies
     this.effects = new Effects(scene, this.camera, this.stars); // the sun sits on the sky with the stars
     this.bodies = new BodyView(scene, this.stars);
@@ -355,6 +369,7 @@ export class WorldView {
         sun.light.diffuse = colour;
         sun.light.specular = colour;
       }
+      if (i === 0) this.bodies.setSun(star && on ? normalize(star.direction) : [0, 0, 1], sun.light.diffuse, on ? power : 0, powers.reduce((a, b) => a + b, 0));
       if (!on) sun.light.intensity = 0; // dark rather than off: see PLAIN_LIGHT_SLOTS
       const map = sun.shadows?.getShadowMap();
       if (map) map.refreshRate = on ? 1 : RenderTargetTexture.REFRESHRATE_RENDER_ONCE; // no shadow renders for a dark sun
@@ -443,6 +458,24 @@ export class WorldView {
       node.rotationQuaternion!.copyFrom(q4(pose.orientation));
     }
     this.updateLights(); // the lamps move with their frames
+  }
+
+  /**
+   * Draws a system's background sky (see world/sky.ts): its galaxy's glow and resolved stars, or with none a plain field
+   * of white stars. Kept across worlds until the sky changes.
+   */
+  setSky(sky: SkyInfo | undefined): void {
+    const key = JSON.stringify(sky ?? null);
+    if (key === this.skyKey) return;
+    this.skyKey = key;
+    for (const mesh of this.galaxy) mesh.dispose(false, true);
+    this.galaxy = [];
+    if (!sky) return applyStars(this.stars, plainStars(PLAIN_STARS));
+    const discs = paintDiscs(sky);
+    applyStars(this.stars, overGlow(skyStars(sky, discs), sky, discs));
+    const spheroids = spheroidsOf(sky.galaxy);
+    if (spheroids.length > 0) this.galaxy.push(createGlow(this.scene, this.stars, spheroids, sky.saturation));
+    for (const disc of discs) this.galaxy.push(createDisc(this.scene, this.stars, disc));
   }
 
   /** Orients the star field: the inertial root's orientation as seen from the player's frame. */
@@ -650,28 +683,36 @@ function createSunShadows(sun: DirectionalLight, camera: Camera): CascadedShadow
   return shadows;
 }
 
-/** A point cloud of stars on a large sphere, with a deterministic pseudo-random spread. */
-function createStars(scene: Scene, count: number, radius: number): Mesh {
-  let seed = 1234567;
-  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const positions: number[] = [];
-  const colors: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const z = random() * 2 - 1;
-    const a = random() * Math.PI * 2;
-    const r = Math.sqrt(1 - z * z);
-    positions.push(Math.cos(a) * r * radius, Math.sin(a) * r * radius, z * radius);
-    const b = 0.4 + 0.6 * random() ** 3; // mostly faint, a few bright: those pass the bloom threshold and glow
-    colors.push(b, b, b * (0.85 + random() * 0.15), 1);
-  }
+/** Radius of the star sphere: inside the camera's far plane, outside the sun discs (SUN_DISTANCE). */
+const STAR_RADIUS = 1500;
+/** Radius of the galaxy's glow: behind everything else on the sky, its discs included, within the far plane. */
+const GLOW_RADIUS = 9500;
+/** How far off a galaxy disc's farthest corner is drawn: inside the glow, which is opaque. */
+const DISC_REACH = 9000;
+/** The glow sphere's icosphere subdivisions: smooth enough that its gradient shows no facets. */
+const GLOW_SUBDIVISIONS = 48;
 
+/** The stars' emissive scale: over white for the brightest stars, which glow. */
+const STAR_EMISSIVE = 1.5;
+
+/**
+ * `field` with the galaxy's glow behind each star added to it: a star hides the glow where it is drawn, so without it
+ * the faintest stars would show as dark specks on the brightest glow.
+ */
+function overGlow(field: StarField, sky: SkyInfo, discs: readonly DiscMap[]): StarField {
+  const colours = field.colours.slice();
+  for (let i = 0; i < colours.length; i += 3) {
+    const glow = skyLight(sky, discs, [field.directions[i], field.directions[i + 1], field.directions[i + 2]]);
+    for (let j = 0; j < 3; j++) colours[i + j] += glow[j] / STAR_EMISSIVE;
+  }
+  return { directions: field.directions, colours };
+}
+
+/** The star field's mesh, a point cloud on a large sphere (applyStars gives it its stars); it carries the sky. */
+function createStars(scene: Scene): Mesh {
   const mesh = new Mesh("stars", scene);
-  const data = new VertexData();
-  data.positions = positions;
-  data.colors = colors;
-  data.applyToMesh(mesh);
   const m = new StandardMaterial("stars", scene);
-  m.emissiveColor = new Color3(1.5, 1.5, 1.5); // over white for the brightest third of the stars, which glow
+  m.emissiveColor = new Color3(STAR_EMISSIVE, STAR_EMISSIVE, STAR_EMISSIVE);
   m.disableLighting = true;
   m.pointsCloud = true;
   m.pointSize = 2;
@@ -679,5 +720,86 @@ function createStars(scene: Scene, count: number, radius: number): Mesh {
   mesh.hasVertexAlpha = false;
   mesh.useVertexColors = true;
   mesh.isPickable = false;
+  return mesh;
+}
+
+/** Replaces the star field's stars. */
+function applyStars(mesh: Mesh, field: StarField): void {
+  const count = field.directions.length / 3;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    for (let j = 0; j < 3; j++) {
+      positions[i * 3 + j] = field.directions[i * 3 + j] * STAR_RADIUS;
+      colors[i * 4 + j] = field.colours[i * 3 + j];
+    }
+    colors[i * 4 + 3] = 1;
+  }
+  const data = new VertexData();
+  data.positions = positions;
+  data.colors = colors;
+  data.applyToMesh(mesh);
+}
+
+/**
+ * The galaxy's unresolved glow (see world/sky.ts), as an unlit sphere behind the stars coloured vertex by vertex, under
+ * `sky` (the star field, so it turns with the root frame and follows the camera).
+ */
+function createGlow(scene: Scene, sky: Mesh, galaxy: readonly SpheroidComponent[], saturation: number): Mesh {
+  const mesh = CreateIcoSphere("galaxy-glow", { radius: GLOW_RADIUS, subdivisions: GLOW_SUBDIVISIONS }, scene);
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const colors = new Float32Array((positions.length / 3) * 4);
+  for (let i = 0; i < positions.length / 3; i++) {
+    const glow = skyGlow(galaxy, normalize([positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]), saturation);
+    colors.set([glow[0], glow[1], glow[2], 1], i * 4);
+  }
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+  const m = new StandardMaterial("galaxy-glow", scene);
+  m.emissiveColor = Color3.White();
+  m.disableLighting = true;
+  m.backFaceCulling = false; // seen from inside
+  mesh.material = m;
+  mesh.hasVertexAlpha = false;
+  mesh.useVertexColors = true;
+  mesh.isPickable = false;
+  mesh.parent = sky;
+  return mesh;
+}
+
+/**
+ * A galaxy's disc (see world/galaxyDisc.ts): its painted map on a flat square where the disc's plane is, so perspective
+ * foreshortens it as it would the real one. Its light adds to the glow behind it.
+ */
+function createDisc(scene: Scene, sky: Mesh, map: DiscMap): Mesh {
+  const { disc, size, texels } = map;
+  const unit = DISC_REACH / discReach(disc); // scene metres per disc radius
+  const { x, y } = discAxes(disc);
+  const data = new VertexData();
+  data.positions = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([a, b]) => [0, 1, 2].map((i) => unit * (disc.centre[i] + a * x[i] + b * y[i])));
+  data.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
+  data.indices = [0, 1, 2, 0, 2, 3];
+  const mesh = new Mesh("galaxy-disc", scene);
+  data.applyToMesh(mesh);
+
+  const pixels = new Uint8Array(size * size * 4);
+  for (let t = 0; t < size * size; t++) {
+    for (let c = 0; c < 3; c++) pixels[t * 4 + c] = Math.round(255 * texels[t * 3 + c]);
+    pixels[t * 4 + 3] = 255;
+  }
+  const texture = RawTexture.CreateRGBATexture(pixels, size, size, scene, true, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE);
+  texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+  texture.anisotropicFilteringLevel = 16; // seen at a slant
+  texture.level = disc.brightness;
+  const m = new StandardMaterial("galaxy-disc", scene);
+  m.emissiveTexture = texture;
+  m.disableLighting = true;
+  m.backFaceCulling = false;
+  m.transparencyMode = Material.MATERIAL_ALPHABLEND;
+  m.alphaMode = Constants.ALPHA_ADD;
+  m.disableDepthWrite = true;
+  mesh.material = m;
+  mesh.alphaIndex = -1; // before the body impostors, which cover it
+  mesh.isPickable = false;
+  mesh.parent = sky;
   return mesh;
 }

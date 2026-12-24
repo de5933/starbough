@@ -40,6 +40,16 @@ export function sunLightIntensities(irradiances: readonly number[]): number[] {
   });
 }
 
+/**
+ * How much of the scene's sunlight (total intensity `power`) a planet or moon seen from space is drawn with. Indoors
+ * and on the ground the light near a star may dazzle; a whole world in it would be a white disc, and one far out a
+ * murk, with nothing of its surface to see. So its light varies far less: about its true colours in full sun, half
+ * that at the outer giants. It still goes dark in an eclipse.
+ */
+export function bodyExposure(power: number): number {
+  return power > 0 ? Math.min(1.7, 1.4 * power ** 0.25) / power : 1;
+}
+
 /** Irradiance (fraction of 1 AU sunlight) at which a star's lens flare is at its faintest; dimmer stars have none. */
 export const FLARE_FAINTEST = 1e-10;
 /** Strength of the faintest lens flare (0–1). */

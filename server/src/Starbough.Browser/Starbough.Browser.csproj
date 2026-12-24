@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    The simulation as WebAssembly, for the client to run in a Web Worker (client/src/sim). Build it with `npm run sim` in client/.
+    Not compiled ahead of time (RunAOTCompilation): Mono's AOT compiler crashes on BepuPhysics' SIMD code, and AOT for the
+    rest gains little. As it is, a tick takes 1 to 4 ms on a desktop, and no workload is needed to build it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Trim only assemblies that say they can be (the framework's): SharpGLTF and Bepu do not. -->
+    <TrimMode>partial</TrimMode>
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Starbough.Hosting\Starbough.Hosting.csproj" />
+  </ItemGroup>
+
+  <!-- File names carry hashes, so an earlier publish's files would pile up beside the new ones. -->
+  <Target Name="ClearOldPublish" BeforeTargets="PrepareForPublish">
+    <RemoveDir Directories="$(PublishDir)wwwroot/_framework" />
+  </Target>
+
+</Project>

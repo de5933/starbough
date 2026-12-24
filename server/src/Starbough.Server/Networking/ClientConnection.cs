@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 
+using Starbough.Hosting;
 namespace Starbough.Server.Networking;
 
 /// <summary>

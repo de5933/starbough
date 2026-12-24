@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Starbough.Browser/Starbough.Browser.csproj" />
+    <Project Path="src/Starbough.Hosting/Starbough.Hosting.csproj" />
     <Project Path="src/Starbough.Server/Starbough.Server.csproj" />
     <Project Path="src/Starbough.Simulation/Starbough.Simulation.csproj" />
   </Folder>

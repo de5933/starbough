@@ -67,6 +67,128 @@ public class SystemDefinitionTests
     }
 
     [Fact]
+    public void Reads_a_sky_filling_in_its_defaults()
+    {
+        var system = SystemDefinition.Parse("""
+            { "name": "x", "frames": [ { "id": "s" } ],
+              "sky": { "stars": 500, "galaxy": [ { "type": "spheroid", "centre": [1, 2, 0], "brightness": 0.1 } ] } }
+            """);
+        var sky = system.Sky!;
+        Assert.Equal(500, sky.Stars);
+        Assert.Equal([3500, 7500], sky.StarTemperature);
+        Assert.Equal(0.8, sky.Clustered);
+        Assert.Equal(1, sky.Saturation);
+        var g = Assert.Single(sky.Galaxy!);
+        Assert.Equal([1, 2, 0], g.Centre);
+        Assert.Equal([0, 0, 1], g.Pole);
+        Assert.Equal(1, g.AxisRatio);
+        Assert.Equal(5772, g.Temperature);
+        Assert.Null(SystemDefinition.Parse("""{ "name": "x", "frames": [ { "id": "s" } ] }""").Sky);
+    }
+
+    [Fact]
+    public void Reads_a_galaxy_s_disc_filling_in_its_defaults()
+    {
+        var system = SystemDefinition.Parse("""
+            { "name": "x", "frames": [ { "id": "s" } ],
+              "sky": { "galaxy": [ { "type": "disc", "centre": [0, 0.2, -1], "brightness": 0.5, "arms": 2, "pitch": -20 } ] } }
+            """);
+        var disc = Assert.Single(system.Sky!.Galaxy!);
+        Assert.Equal(2, disc.Arms);
+        Assert.Equal(-20, disc.Pitch);
+        Assert.Equal([1, 0, 0], disc.Axis);
+        Assert.Equal(0.3, disc.ScaleLength);
+        Assert.Equal(0, disc.Bar);
+        Assert.Null(disc.AxisRatio);
+    }
+
+    [Theory]
+    [InlineData("""{ "stars": -1 }""")]
+    [InlineData("""{ "clustered": 1.5 }""")]
+    [InlineData("""{ "saturation": -0.5 }""")]
+    [InlineData("""{ "starTemperature": [6000, 4000] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "cube", "centre": [1, 0, 0], "brightness": 0.1 } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "disc", "centre": [1, 0, 0], "brightness": 0.1 } ] }""")] // in the disc's plane
+    [InlineData("""{ "galaxy": [ { "type": "disc", "centre": [0, 0, 1], "brightness": 0.1, "axis": [0, 0, 2] } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "disc", "centre": [0, 0, 1], "brightness": 0.1, "pitch": 0 } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "disc", "centre": [0, 0, 1], "brightness": 0.1, "dust": 1.5 } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "spheroid", "brightness": 0.1 } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "spheroid", "centre": [1, 0, 0] } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "spheroid", "centre": [1, 0, 0], "brightness": 0.1, "axisRatio": 0 } ] }""")]
+    [InlineData("""{ "galaxy": [ { "type": "spheroid", "centre": [1, 0, 0], "brightness": 0.1, "pole": [0, 0, 0] } ] }""")]
+    public void Rejects_a_malformed_sky(string sky)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""{ "name": "x", "frames": [ { "id": "s" } ], "sky": {{sky}} }"""));
+        Assert.Contains("Sky", ex.Message);
+    }
+
+    private const string Colours = "\"colours\": [[0.1, 0.2, 0.3], [0, 0, 0], [1, 1, 1]]";
+
+    [Fact]
+    public void Reads_a_body_s_surface_and_ring_filling_in_their_defaults()
+    {
+        var system = SystemDefinition.Parse($$"""
+            { "name": "x", "frames": [ { "id": "s" }, { "id": "p", "parent": "s", "body": { "radius": 100,
+              "surface": { "type": "rocky", {{Colours}}, "atmosphere": { "colour": [0, 0, 1] } },
+              "ring": { "inner": 150, "outer": 200, "colour": [1, 1, 1] } } } ] }
+            """);
+        var body = system.Entries["p"].Body!;
+        Assert.Equal("rocky", body.Surface!.Type);
+        Assert.Equal([0.1, 0.2, 0.3], body.Surface.Colours![0]);
+        Assert.Equal((1, 0.5, 0.0, 0.0), (body.Surface.Seed, body.Surface.Detail, body.Surface.Craters, body.Surface.Lights));
+        Assert.Null(body.Surface.Day);
+        Assert.False(body.Surface.Locked);
+        Assert.Equal(0.5, body.Surface.Atmosphere!.Density);
+        Assert.Equal((150.0, 200.0, 0.5), (body.Ring!.Inner, body.Ring.Outer, body.Ring.Opacity));
+    }
+
+    [Theory]
+    [InlineData($$"""
+        "surface": { "type": "cheese", {{Colours}} }
+        """)]
+    [InlineData("""
+        "surface": { "type": "rocky" }
+        """)]
+    [InlineData("""
+        "surface": { "type": "rocky", "colours": [[0, 0, 0], [1, 1, 1]] }
+        """)]
+    [InlineData("""
+        "surface": { "type": "rocky", "colours": [[0, 0, 0], [1, 1, 1], [2, 0, 0]] }
+        """)]
+    [InlineData($$"""
+        "surface": { "type": "rocky", {{Colours}}, "craters": 1.5 }
+        """)]
+    [InlineData($$"""
+        "surface": { "type": "rocky", {{Colours}}, "day": 0 }
+        """)]
+    [InlineData($$"""
+        "surface": { "type": "rocky", {{Colours}}, "day": 100, "locked": true }
+        """)]
+    [InlineData($$"""
+        "surface": { "type": "rocky", {{Colours}}, "atmosphere": { "density": 0.5 } }
+        """)]
+    [InlineData("""
+        "ring": { "inner": 50, "outer": 200, "colour": [1, 1, 1] }
+        """)] // inside the planet
+    [InlineData("""
+        "ring": { "inner": 200, "outer": 150, "colour": [1, 1, 1] }
+        """)]
+    [InlineData("""
+        "ring": { "inner": 150, "outer": 200 }
+        """)]
+    public void Rejects_a_malformed_surface_or_ring_naming_the_frame(string look)
+    {
+        var ex = Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""{ "name": "x", "frames": [ { "id": "s" }, { "id": "planet", "parent": "s", "body": { "radius": 100, {{look}} } } ] }"""));
+        Assert.Contains("planet", ex.Message);
+    }
+
+    [Fact]
+    public void Rejects_a_locked_surface_with_nothing_to_face()
+    {
+        Assert.Throws<InvalidDataException>(() => SystemDefinition.Parse($$"""{ "name": "x", "frames": [ { "id": "s", "body": { "radius": 1, "surface": { "type": "rocky", {{Colours}}, "locked": true } } } ] }"""));
+    }
+
+    [Fact]
     public void Reads_spherical_bodies_with_and_without_luminosity()
     {
         var system = SystemDefinition.Parse("""

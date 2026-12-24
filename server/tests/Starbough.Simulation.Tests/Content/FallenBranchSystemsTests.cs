@@ -240,6 +240,91 @@ public class FallenBranchSystemsTests
         Assert.InRange(Distance(system, "safford-host", "ereshkigal") / Au, 0.035, 0.04);
     }
 
+    private static Vector3d Direction(double[] v) => new Vector3d(v[0], v[1], v[2]).Normalized();
+
+    [Fact]
+    public void Nova_Reach_sky_is_an_old_E3_elliptical_seen_from_inside_it()
+    {
+        // Cosmology §1.2, §3.2: a giant elliptical (E3: axis ratio 0.7), old and metal-poor, no young blue stars.
+        var sky = Load("nova-reach").Sky!;
+        var galaxy = sky.Galaxy![0]; // its body; then a compact nucleus on the same centre
+        Assert.Equal("spheroid", galaxy.Type);
+        Assert.Equal(0.7, galaxy.AxisRatio!.Value, 6);
+        Assert.All(sky.Galaxy, g => Assert.True(Vector3d.Cross(Direction(g.Centre!), Direction(galaxy.Centre!)).Length < 1e-3));
+        Assert.InRange(Math.Sqrt(galaxy.Centre!.Sum(c => c * c)), 0.5, 2); // inside the glow, not looking at it from afar
+        Assert.InRange(sky.StarTemperature![1], 5000, 6500);
+        Assert.InRange(galaxy.Temperature!.Value, 4000, 5500);
+    }
+
+    /// <summary>
+    /// Cosmology §1.2: SBb, Sc and S0. A disc seen from well off its plane fills a patch of the sky; only from near the
+    /// plane, inside it, would it be a Milky Way: a band right round the sky.
+    /// </summary>
+    [Theory]
+    [InlineData("danu", true, true)]
+    [InlineData("obatala", true, false)]
+    [InlineData("enlil", false, false)]
+    public void Disc_galaxies_match_their_type_and_are_seen_from_off_the_plane(string world, bool spiral, bool barred)
+    {
+        var galaxy = Load(world).Sky!.Galaxy!;
+        var disc = Assert.Single(galaxy, g => g.Type == "disc");
+        Assert.Equal(spiral, disc.Arms > 0);
+        Assert.Equal(spiral, disc.Dust > 0);
+        Assert.Equal(spiral, disc.Knots > 0);
+        Assert.Equal(barred, disc.Bar > 0);
+        var centre = new Vector3d(disc.Centre![0], disc.Centre[1], disc.Centre[2]);
+        var height = centre.Length * Math.Sqrt(1 - Math.Pow(Vector3d.Cross(Direction(disc.Centre), Direction(disc.Pole!)).Length, 2));
+        Assert.InRange(height, 0.3, 2);
+        Assert.All(galaxy, g => Assert.True(Vector3d.Cross(Direction(g.Centre!), Direction(disc.Centre)).Length < 0.01)); // the bulge is at its heart
+    }
+
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Every_body_without_light_of_its_own_has_a_surface(string world)
+    {
+        Assert.All(Load(world).Entries.Values.Where(e => e.Body is not null), e => Assert.Equal(e.Body!.Luminosity is > 0, e.Body.Surface is null));
+    }
+
+    /// <summary>The kinds of world Cosmology §3–§6 describes.</summary>
+    [Theory]
+    [InlineData("nova-reach", "goibniu", "banded", false)]
+    [InlineData("danu", "mannannan", "banded", false)]
+    [InlineData("danu", "lugh", "eyeball", true)]
+    [InlineData("danu", "boann", "ice", true)]
+    [InlineData("obatala", "obatala-b", "molten", true)]
+    [InlineData("obatala", "yemoja", "veiled", false)]
+    [InlineData("obatala", "olokun", "veiled", false)]
+    [InlineData("enlil", "ereshkigal", "rocky", true)]
+    public void Planets_look_as_the_bible_describes_them(string world, string id, string type, bool locked)
+    {
+        var surface = Load(world).Entries[id].Body!.Surface!;
+        Assert.Equal((type, locked), (surface.Type, surface.Locked));
+    }
+
+    [Fact]
+    public void Planets_turn_and_tilt_and_carry_the_marks_the_bible_gives_them()
+    {
+        var danu = Load("danu");
+        var obatala = Load("obatala");
+        Assert.Equal(30 * 3600, obatala.Entries["yemoja"].Body!.Surface!.Day);
+        Assert.Equal(0, obatala.Entries["yemoja"].Body!.Surface!.Caps);
+        Assert.Equal(22, obatala.Entries["olokun"].Body!.Surface!.Tilt);
+        Assert.True(danu.Entries["lugh"].Body!.Surface!.Lights > 0); // the terminator belt's settlements
+        var ereshkigal = Load("enlil").Entries["ereshkigal"].Body!.Surface!;
+        Assert.True(ereshkigal.Scar > 0); // quarries and the mass driver
+        Assert.Null(ereshkigal.Atmosphere);
+    }
+
+    [Fact]
+    public void Goibniu_s_ring_is_thin_and_Mannannan_s_bold()
+    {
+        var thin = Load("nova-reach").Entries["goibniu"].Body!.Ring!;
+        var bold = Load("danu").Entries["mannannan"].Body!.Ring!;
+        Assert.Equal((99100 * Km, 113800 * Km), (thin.Inner, thin.Outer));
+        Assert.Equal((84636.3 * Km, 148067.9 * Km), (bold.Inner, bold.Outer));
+        Assert.True(thin.Opacity < bold.Opacity);
+    }
+
     [Fact]
     public void Nova_Reach_Safford_moon_orbits_Goibniu_just_outside_its_ring()
     {

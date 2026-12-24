@@ -13,7 +13,7 @@ var app = builder.Build();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
 
 app.MapGet("/health", (SimulationHost sim, ConnectionRegistry connections) =>
-    Results.Ok(new { status = "ok", tick = sim.Clock.Tick, clients = connections.Count }));
+    Results.Ok(new { status = "ok", tick = sim.Host.Clock.Tick, clients = connections.Count }));
 
 app.Map("/ws", WebSocketEndpoint.HandleAsync);
 

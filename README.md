@@ -2,26 +2,22 @@
 
 Space environment simulator with support for centrifugal and accelerational gravity.
 
-A 3D exploration engine: an authoritative C#/.NET simulation server and a TypeScript + Babylon.js client, talking over WebSocket. See [docs/architecture.md](docs/architecture.md).
+A 3D exploration engine: a C#/.NET simulation and a TypeScript + Babylon.js client. It runs entirely in the browser, single player, with the simulation compiled to WebAssembly in a Web Worker, so any static host will do. See [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
 Requires the .NET 10 SDK and Node.js 22+.
 
 ```sh
-# terminal 1
-cd server
-dotnet run --project src/Starbough.Server
-
-# terminal 2
 cd client
 npm install
+npm run sim   # builds the simulation to WebAssembly; again after changing anything in server/src
 npm run dev
 ```
 
 Open http://localhost:5173. You spawn on the deck of a spinning ring (100 m radius, 1 g at the deck). Click to capture the mouse.
 
-A ship docks at the hub's north port on the spin axis. To board, climb the spoke ladder to the hub, walk to the hub's north wall (the +Z end) and climb the ladder up it to the square port on the axis. The ship's airlock is shut: look up into the port and press F to open its outer door, drift in, close it behind you (F, looking back at it), wait for the airlock to cycle (4 s), then open the hatch into the hold. Each airlock lets only one of its doors open at a time. Ereshkigal's settlement has one too, in the corridor from the ramp to the hall. The ship runs a 220 s loop, starting when the server starts: 120 s docked, then it burns away at 0.5 g (down is aft, so you can walk its decks), flips end over end (loose cargo slides), burns back and docks again. If you're still in the hub or the airlock when it leaves, you float out into open space; RCS thrust gets you home.
+A ship docks at the hub's north port on the spin axis. To board, climb the spoke ladder to the hub, walk to the hub's north wall (the +Z end) and climb the ladder up it to the square port on the axis. The ship's airlock is shut: look up into the port and press F to open its outer door, drift in, close it behind you (F, looking back at it), wait for the airlock to cycle (4 s), then open the hatch into the hold. Each airlock lets only one of its doors open at a time. Ereshkigal's settlement has one too, in the corridor from the ramp to the hall. The ship runs a 220 s loop, starting when the page loads: 120 s docked, then it burns away at 0.5 g (down is aft, so you can walk its decks), flips end over end (loose cargo slides), burns back and docks again. If you're still in the hub or the airlock when it leaves, you float out into open space; RCS thrust gets you home.
 
 | Key | Action |
 |---|---|
@@ -54,9 +50,17 @@ The gizmo in the top right shows a set of axes as you are facing them, in Blende
 
 In game, the Tab menu's **Controls** page lists these keys. There is no on-screen readout: a line in the middle of the screen appears only while connecting, or when the mouse isn't captured, and a brief message near the top shows the time warp when it changes (whoever changed it, and when the server caps it) and the RCS strength when you step it.
 
+## GitHub Pages
+
+`.github/workflows/pages.yml` builds and deploys the site on every push to `main`. Once, in the repository's Settings > Pages, set the source to "GitHub Actions". To build it yourself: `npm run sim && npm run build` in `client/`, then serve `client/dist` from any path on any static host.
+
+## Multiplayer server (optional)
+
+The WebSocket server still works, but nothing needs it. Run `cd server && dotnet run --project src/Starbough.Server`, and open the client with `?server=ws://localhost:5080/ws`. A page served over https can only reach a `wss://` server.
+
 ## Layout
 
-- `server/` – .NET solution (`Starbough.Simulation`, `Starbough.Server`, tests)
+- `server/` – .NET solution (`Starbough.Simulation`, `Starbough.Hosting`, `Starbough.Browser`, `Starbough.Server`, tests)
 - `client/` – Vite + Babylon.js client
 - `content/` – system definitions and `.glb` models (`server/tools/Starbough.ContentTool` generates the placeholder ring and ship)
 - `docs/` – design docs

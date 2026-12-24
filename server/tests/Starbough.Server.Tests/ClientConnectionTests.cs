@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using Microsoft.Extensions.Logging.Abstractions;
+using Starbough.Hosting;
 using Starbough.Server.Networking;
 
 namespace Starbough.Server.Tests;

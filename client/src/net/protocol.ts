@@ -1,9 +1,9 @@
-// Wire protocol. Keep in sync with server/src/Starbough.Server/Networking/Messages.cs.
+// Wire protocol. Keep in sync with server/src/Starbough.Hosting/Messages.cs.
 // Vectors are [x, y, z] and quaternions [x, y, z, w], relative to the entity's frame. Units: m, s, kg.
 
 import type { Quat, Vec3 } from "../math/vec";
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 20;
 
 /** A sphere on a frame's origin: it occludes light, and shines if it has a luminosity. */
 export interface BodyInfo {
@@ -17,6 +17,40 @@ export interface BodyInfo {
   name?: string;
   /** Its surface's base colour (linear RGB, 0–1), matching its surface models' ground; absent: a default by kind. */
   colour?: Vec3;
+  /** What it looks like from space; absent: a plain sphere. */
+  surface?: SurfaceInfo;
+  ring?: RingInfo;
+}
+
+export const SURFACE_TYPES = ["banded", "rocky", "ice", "eyeball", "veiled", "molten"] as const;
+
+/**
+ * What a body looks like from space. What the three `colours` (linear RGB) are depends on the type: see the server's
+ * SurfaceEntry. `detail` (contrast), `craters`, `caps` (polar frost), `scar` (quarries) and `lights` run 0–1. It turns
+ * once every `day` seconds (absent: not at all) about a pole `tilt` degrees off the root's +Z, or, `locked`, keeps its
+ * local +X toward its parent.
+ */
+export interface SurfaceInfo {
+  type: (typeof SURFACE_TYPES)[number];
+  colours: readonly [Vec3, Vec3, Vec3];
+  seed: number;
+  detail: number;
+  craters: number;
+  caps: number;
+  scar: number;
+  lights: number;
+  day?: number;
+  locked: boolean;
+  tilt: number;
+  atmosphere?: { colour: Vec3; density: number };
+}
+
+/** A ring in the body's equator plane, `inner` to `outer` metres from its centre. */
+export interface RingInfo {
+  inner: number;
+  outer: number;
+  colour: Vec3;
+  opacity: number;
 }
 
 export interface FrameInfo {
@@ -29,6 +63,63 @@ export interface FrameInfo {
   /** A ship that flies itself between these stations, ordered from its pilot's seat. */
   autopilot?: StationInfo[];
 }
+
+/**
+ * A system's background sky: its host galaxy's unresolved glow, the sum of `galaxy`'s components, and `stars` resolved
+ * stars, a `clustered` fraction of them spread as the glow is and the rest evenly (the nearest stars), at effective
+ * temperatures from `starTemperature[0]` to `[1]` (K). Every colour's saturation is scaled by `saturation` (1: the true
+ * black-body colours, pale at these temperatures; more: a photograph's colour).
+ */
+export interface SkyInfo {
+  stars: number;
+  starTemperature: readonly [number, number];
+  clustered: number;
+  saturation: number;
+  galaxy: GalaxyComponent[];
+}
+
+/**
+ * An ellipsoidal Plummer sphere of stars, density ∝ (1 + m²)^−5/2 with m² = x² + y² + (z / axisRatio)² in core radii,
+ * z along `pole` (the root frame's axes). `centre` is its centre as seen from the system: root frame axes, in core
+ * radii. Its glow is `brightness` (the sky's emissive value) looking straight at the centre, in the colour of a black
+ * body at `temperature` (K).
+ */
+export interface SpheroidComponent {
+  type: "spheroid";
+  centre: Vec3;
+  pole: Vec3;
+  axisRatio: number;
+  brightness: number;
+  temperature: number;
+}
+
+/**
+ * A galaxy's thin disc, seen from off its plane. `centre` is its centre as seen from the system: root frame axes, in
+ * disc radii (where its light ends); `pole` is square to it, and `axis` (made square to the pole) is the line its bar
+ * lies along and its arms start from. Its light falls off as exp(−r / scaleLength), old stars at `temperature` (K);
+ * `arms` spiral arms of young ones at `armTemperature` cross every circle at `pitch` degrees (its sign is the way they
+ * wind) from the ends of a bar `bar` disc radii long each way (0: none), with `dust` (0–1) the depth of the dust lanes,
+ * `knots` star-forming knots, and `hii` (0–1) the share of those pink with glowing gas. `brightness` is the emissive
+ * value of its brightest point.
+ */
+export interface DiscComponent {
+  type: "disc";
+  centre: Vec3;
+  pole: Vec3;
+  axis: Vec3;
+  scaleLength: number;
+  brightness: number;
+  temperature: number;
+  arms: number;
+  pitch: number;
+  armTemperature: number;
+  bar: number;
+  dust: number;
+  knots: number;
+  hii: number;
+}
+
+export type GalaxyComponent = SpheroidComponent | DiscComponent;
 
 /** A station a self-flying ship serves: its frame and the name the pilot sees. */
 export interface StationInfo {
@@ -84,7 +175,8 @@ export interface HelloMessage {
   world: string;
   worlds: WorldInfo[];
   travelPoints: TravelPointInfo[];
-  system: { name: string; frames: FrameInfo[] };
+  /** `sky` absent: a plain field of white stars. */
+  system: { name: string; frames: FrameInfo[]; sky?: SkyInfo };
   player: PlayerInfo;
 }
 
@@ -265,6 +357,28 @@ const isVec3 = (v: unknown): v is Vec3 => isTuple(v, 3);
 const isQuat = (v: unknown): v is Quat => isTuple(v, 4);
 const MODES: readonly string[] = ["walking", "climbing", "floating", "seated"];
 
+const isFraction = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1;
+const isColour = (v: unknown): v is Vec3 => isVec3(v) && v.every(isFraction);
+
+function parseSurface(v: unknown): SurfaceInfo | null {
+  if (!isObject(v)) return null;
+  const { colours, seed, detail, craters, caps, scar, lights, day, locked, tilt, atmosphere: air } = v;
+  const type = SURFACE_TYPES.find((t) => t === v.type);
+  if (!type || !Array.isArray(colours) || colours.length !== 3 || !colours.every(isColour)) return null;
+  if (!isNumber(seed) || !isFraction(detail) || !isFraction(craters) || !isFraction(caps) || !isFraction(scar) || !isFraction(lights)) return null;
+  if (typeof locked !== "boolean" || !isNumber(tilt)) return null;
+  const surface: SurfaceInfo = { type, colours: [colours[0], colours[1], colours[2]], seed, detail, craters, caps, scar, lights, locked, tilt };
+  if (day !== undefined && day !== null) {
+    if (!isNumber(day) || day <= 0) return null;
+    surface.day = day;
+  }
+  if (air !== undefined && air !== null) {
+    if (!isObject(air) || !isColour(air.colour) || !isFraction(air.density)) return null;
+    surface.atmosphere = { colour: air.colour, density: air.density };
+  }
+  return surface;
+}
+
 function parseBody(v: unknown): BodyInfo | null {
   if (!isObject(v) || !isNumber(v.radius) || v.radius <= 0) return null;
   const body: BodyInfo = { radius: v.radius };
@@ -280,6 +394,16 @@ function parseBody(v: unknown): BodyInfo | null {
   if (v.colour !== undefined && v.colour !== null) {
     if (!isVec3(v.colour) || v.colour.some((c) => c < 0 || c > 1)) return null;
     body.colour = v.colour;
+  }
+  if (v.surface !== undefined && v.surface !== null) {
+    const surface = parseSurface(v.surface);
+    if (!surface) return null;
+    body.surface = surface;
+  }
+  if (v.ring !== undefined && v.ring !== null) {
+    const r = v.ring;
+    if (!isObject(r) || !isNumber(r.inner) || !isNumber(r.outer) || r.inner < v.radius || r.outer <= r.inner || !isColour(r.colour) || !isFraction(r.opacity)) return null;
+    body.ring = { inner: r.inner, outer: r.outer, colour: r.colour, opacity: r.opacity };
   }
   return body;
 }
@@ -303,6 +427,40 @@ function parseFrame(v: unknown): FrameInfo | null {
     frame.autopilot = stations;
   }
   return frame;
+}
+
+function parseSky(v: unknown): SkyInfo | null {
+  if (!isObject(v) || !isNumber(v.stars) || !Number.isInteger(v.stars) || v.stars < 0) return null;
+  if (!isNumber(v.clustered) || v.clustered < 0 || v.clustered > 1) return null;
+  if (!isNumber(v.saturation) || v.saturation < 0) return null;
+  const t = v.starTemperature;
+  if (!Array.isArray(t) || t.length !== 2 || !t.every(isNumber) || !(t[0] > 0) || t[1] < t[0]) return null;
+  const galaxy = parseAll(v.galaxy, parseGalaxyComponent);
+  if (!galaxy) return null;
+  return { stars: v.stars, starTemperature: [t[0], t[1]], clustered: v.clustered, saturation: v.saturation, galaxy };
+}
+
+function parseGalaxyComponent(v: unknown): GalaxyComponent | null {
+  if (!isObject(v)) return null;
+  if (v.type === "disc") return parseDisc(v);
+  if (v.type !== "spheroid") return null;
+  const { centre, pole, axisRatio, brightness, temperature } = v;
+  if (!isVec3(centre) || !isVec3(pole) || !pole.some((c) => c !== 0)) return null;
+  if (!isNumber(axisRatio) || !(axisRatio > 0) || axisRatio > 1) return null;
+  if (!isNumber(brightness) || brightness < 0 || !isNumber(temperature) || !(temperature > 0)) return null;
+  return { type: "spheroid", centre, pole, axisRatio, brightness, temperature };
+}
+
+function parseDisc(v: Record<string, unknown>): GalaxyComponent | null {
+  const { centre, pole, axis, scaleLength, brightness, temperature, arms, pitch, armTemperature, bar, dust, knots, hii } = v;
+  if (!isVec3(centre) || !isVec3(pole) || !isVec3(axis)) return null;
+  const fraction = (x: unknown): x is number => isNumber(x) && x >= 0 && x <= 1;
+  const count = (x: unknown): x is number => isNumber(x) && Number.isInteger(x) && x >= 0;
+  const positive = (x: unknown): x is number => isNumber(x) && x > 0;
+  if (!positive(scaleLength) || !isNumber(brightness) || brightness < 0 || !positive(temperature) || !positive(armTemperature)) return null;
+  if (!count(arms) || !count(knots) || !isNumber(pitch) || pitch === 0 || Math.abs(pitch) >= 90) return null;
+  if (!fraction(bar) || !fraction(dust) || !fraction(hii)) return null;
+  return { type: "disc", centre, pole, axis, scaleLength, brightness, temperature, arms, pitch, armTemperature, bar, dust, knots, hii };
 }
 
 function parseStation(v: unknown): StationInfo | null {
@@ -407,6 +565,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       const worlds = parseAll(data.worlds, parseWorldInfo);
       const travelPoints = parseAll(data.travelPoints, parseTravelPoint);
       if (!frames || !worlds || !travelPoints) return null;
+      const sky = system.sky === undefined || system.sky === null ? undefined : parseSky(system.sky);
+      if (sky === null) return null;
       return {
         type: "hello",
         clientId,
@@ -416,7 +576,7 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         world,
         worlds,
         travelPoints,
-        system: { name: system.name, frames },
+        system: sky ? { name: system.name, frames, sky } : { name: system.name, frames },
         player,
       };
     }

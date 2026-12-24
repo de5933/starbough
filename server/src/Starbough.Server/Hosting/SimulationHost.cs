@@ -1,9 +1,8 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
+using Starbough.Hosting;
 using Starbough.Server.Networking;
-using Starbough.Simulation;
 using Starbough.Simulation.Content;
-using Starbough.Simulation.World;
 
 namespace Starbough.Server.Hosting;
 
@@ -25,33 +24,14 @@ public sealed class SimulationOptions
     public double WarpBudget { get; set; } = 0.5;
 }
 
-/// <summary>One world the server hosts: a star system with its own clock (<see cref="GameWorld.Time"/>) and time warp.</summary>
-public sealed class HostedWorld(string id, GameWorld world, TimeWarp warp)
-{
-    /// <summary>The system file's name stem, e.g. <c>nova-reach</c>.</summary>
-    public string Id { get; } = id;
-
-    /// <summary>The world. Read only immutable parts (system, spawn, settings, travel points) off the tick thread.</summary>
-    public GameWorld World { get; } = world;
-
-    /// <summary>This world's time warp. Touch only on the tick thread.</summary>
-    public TimeWarp Warp { get; } = warp;
-
-    public string Name => World.Name;
-}
-
 /// <summary>
-/// Runs the authoritative fixed-tick simulation of every world and sends each world's snapshots to the clients in it.
-/// Worlds with players step physics (as many steps as their warp affords, sharing the tick's warp budget); a world
-/// nobody is in only advances its clock (<see cref="GameWorld.Idle"/>), at its requested warp, so it costs nothing.
+/// Runs the worlds (<see cref="WorldHost"/>) at their tick rate and sends each world's snapshots to the clients in it.
 /// The worlds are only touched on the tick loop; other threads submit commands.
 /// </summary>
 public sealed class SimulationHost : BackgroundService
 {
     private readonly ConnectionRegistry _connections;
     private readonly ILogger<SimulationHost> _logger;
-    private readonly int _ticksPerSnapshot;
-    private readonly double _warpBudget;
     private readonly ConcurrentQueue<Action> _commands = new();
 
     public SimulationHost(ConnectionRegistry connections, IOptions<SimulationOptions> options, ILogger<SimulationHost> logger)
@@ -59,38 +39,25 @@ public sealed class SimulationHost : BackgroundService
         _connections = connections;
         _logger = logger;
         var o = options.Value;
-        Clock = new SimulationClock(o.TickRate);
-        _warpBudget = Clock.TickDuration * Math.Clamp(o.WarpBudget, 0.05, 0.9);
-        _ticksPerSnapshot = Math.Max(1, o.TickRate / Math.Max(1, o.SnapshotRate));
-
         var contentRoot = string.IsNullOrEmpty(o.ContentRoot) ? FindContentRoot() : o.ContentRoot;
-        Worlds = LoadWorlds(contentRoot, o.SystemsFolder);
-        DefaultWorld = FindWorld(o.DefaultWorld) ?? Worlds[0];
-        if (DefaultWorld.Id != o.DefaultWorld)
+        Host = LoadWorlds(contentRoot, o);
+        if (Host.DefaultWorld.Id != o.DefaultWorld)
         {
-            _logger.LogWarning("No world '{World}'; new players join '{Default}'", o.DefaultWorld, DefaultWorld.Id);
+            _logger.LogWarning("No world '{World}'; new players join '{Default}'", o.DefaultWorld, Host.DefaultWorld.Id);
         }
 
-        _logger.LogInformation("Loaded worlds {Worlds} from {ContentRoot}; default '{Default}'", string.Join(", ", Worlds.Select(w => w.Id)), contentRoot, DefaultWorld.Id);
+        _logger.LogInformation("Loaded worlds {Worlds} from {ContentRoot}; default '{Default}'", string.Join(", ", Host.Worlds.Select(w => w.Id)), contentRoot, Host.DefaultWorld.Id);
     }
 
-    /// <summary>Real (wall-clock) server ticks. World time is each <see cref="GameWorld.Time"/>, which runs faster under warp.</summary>
-    public SimulationClock Clock { get; }
-
-    /// <summary>Every world, in menu order: by the system's <c>order</c> (unordered last), then id.</summary>
-    public IReadOnlyList<HostedWorld> Worlds { get; }
-
-    /// <summary>Where new connections start.</summary>
-    public HostedWorld DefaultWorld { get; }
-
-    public HostedWorld? FindWorld(string? id) => Worlds.FirstOrDefault(w => w.Id == id);
+    /// <summary>The worlds. Touch only on the tick thread, apart from <see cref="WorldHost.FindWorld"/> and names.</summary>
+    public WorldHost Host { get; }
 
     /// <summary>Runs <paramref name="command"/> on the tick thread before the next step.</summary>
     public void Enqueue(Action command) => _commands.Enqueue(command);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Clock.TickDuration));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Host.Clock.TickDuration));
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
@@ -107,24 +74,16 @@ public sealed class SimulationHost : BackgroundService
                     }
                 }
 
-                Step();
-                Clock.Advance();
-
-                if (Clock.Tick % _ticksPerSnapshot == 0 && _connections.Count > 0)
+                Host.Tick();
+                if (Host.SnapshotDue && _connections.Count > 0)
                 {
                     foreach (var id in _connections.Worlds())
                     {
-                        if (FindWorld(id) is not { } w)
+                        if (Host.FindWorld(id) is { } world)
                         {
-                            continue;
+                            // Queued, never awaited: a client that stops reading must not stall the tick (ClientConnection).
+                            _connections.Broadcast(Host.Snapshot(world), id);
                         }
-
-                        var frames = w.World.FramePoses().Select(MessageMapping.ToMessage).ToList();
-                        var entities = w.World.Snapshot().Select(MessageMapping.ToMessage).ToList();
-                        // Queued, never awaited: a client that stops reading must not stall the tick (ClientConnection).
-                        var doors = w.World.DoorStates().Select(d => new DoorMessage(d.Id, d.Frame, d.Open)).ToList();
-                        var autopilots = w.World.Autopilots().Select(MessageMapping.ToMessage).ToList();
-                        _connections.Broadcast(new SnapshotMessage(Clock.Tick, w.World.Time, w.Warp.Effective, w.Warp.Requested, frames, entities, doors, autopilots), id);
                     }
                 }
             }
@@ -135,34 +94,14 @@ public sealed class SimulationHost : BackgroundService
         }
         finally
         {
-            foreach (var w in Worlds)
-            {
-                w.World.Dispose();
-            }
+            Host.Dispose();
         }
     }
 
-    /// <summary>One tick of every world. Warp runs more fixed-size steps per tick; it never lengthens the step.</summary>
-    private void Step()
-    {
-        var active = Worlds.Where(w => w.World.PlayerCount > 0).ToList();
-        foreach (var w in Worlds)
-        {
-            if (active.Contains(w))
-            {
-                w.Warp.BudgetSeconds = _warpBudget / active.Count;
-                w.Warp.Tick(Clock.TickDuration, w.World.Step);
-            }
-            else
-            {
-                w.World.Idle(Clock.TickDuration * w.Warp.Requested);
-            }
-        }
-    }
-
-    private List<HostedWorld> LoadWorlds(string contentRoot, string folder)
+    private static WorldHost LoadWorlds(string contentRoot, SimulationOptions o)
     {
         const string suffix = ".system.json";
+        var folder = Path.Combine(contentRoot, o.SystemsFolder);
         var models = new Dictionary<string, ModelLayout>(StringComparer.OrdinalIgnoreCase);
         ModelLayout Model(string path)
         {
@@ -175,15 +114,17 @@ public sealed class SimulationHost : BackgroundService
             return layout;
         }
 
-        var worlds = new List<(HostedWorld World, int? Order)>();
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(contentRoot, folder), "*" + suffix))
+        // Read and build every world now, so that broken content stops the server at once rather than the first visitor.
+        var worlds = new List<HostedWorld>();
+        foreach (var file in Directory.EnumerateFiles(folder, "*" + suffix))
         {
             var name = Path.GetFileName(file);
             var id = name[..^suffix.Length];
             try
             {
-                var system = SystemDefinition.Load(file);
-                worlds.Add((new HostedWorld(id, new GameWorld(system, Model), new TimeWarp(_warpBudget)), system.Order));
+                var world = new HostedWorld(id, SystemDefinition.Load(file), Model);
+                _ = world.World;
+                worlds.Add(world);
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)
             {
@@ -193,10 +134,10 @@ public sealed class SimulationHost : BackgroundService
 
         if (worlds.Count == 0)
         {
-            throw new InvalidDataException($"No {suffix} files in {Path.Combine(contentRoot, folder)}");
+            throw new InvalidDataException($"No {suffix} files in {folder}");
         }
 
-        return worlds.OrderBy(w => w.Order ?? int.MaxValue).ThenBy(w => w.World.Id, StringComparer.Ordinal).Select(w => w.World).ToList();
+        return new WorldHost(worlds, o.DefaultWorld, o.TickRate, o.SnapshotRate, o.WarpBudget);
     }
 
     private static string FindContentRoot()

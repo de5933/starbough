@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Starbough.Server.Networking;
+namespace Starbough.Hosting;
 
 /// <summary>
 /// Wire protocol. Every message is a JSON object with a "type" discriminator.
@@ -36,8 +36,18 @@ public sealed record WorldInfo(string Id, string Name);
 /// <summary>A fast travel point in the current world, and the frame it is in.</summary>
 public sealed record TravelPointInfo(string Id, string Name, string Frame);
 
-/// <summary>Frames of the loaded system. <see cref="FrameInfo.AngularVelocity"/> is relative to the parent, in its axes.</summary>
-public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames);
+/// <summary>
+/// Frames of the loaded system. <see cref="FrameInfo.AngularVelocity"/> is relative to the parent, in its axes.
+/// <see cref="Sky"/>: its background sky; null for a plain field of stars.
+/// </summary>
+public sealed record SystemInfo(string Name, IReadOnlyList<FrameInfo> Frames, SkyInfo? Sky = null);
+
+/// <summary>A system's background sky (see <c>SkyEntry</c>): resolved stars and the galaxy's glow.</summary>
+public sealed record SkyInfo(int Stars, double[] StarTemperature, double Clustered, double Saturation, IReadOnlyList<GalaxyComponentInfo> Galaxy);
+
+/// <summary>A component of a galaxy (see <c>GalaxyEntry</c>): type "spheroid" (with an axis ratio) or "disc" (with everything after the temperature).</summary>
+public sealed record GalaxyComponentInfo(string Type, double[] Centre, double[] Pole, double? AxisRatio, double Brightness, double Temperature,
+    double[]? Axis = null, double? ScaleLength = null, int? Arms = null, double? Pitch = null, double? ArmTemperature = null, double? Bar = null, double? Dust = null, int? Knots = null, double? Hii = null);
 
 /// <summary>
 /// <see cref="Body"/>, when present, is a sphere on the frame's origin: it occludes light, and shines if it has a luminosity.
@@ -52,7 +62,14 @@ public sealed record StationInfo(string Frame, string Name);
 /// A spherical body: radius (m), its display name, for a light source luminosity (W) and effective temperature (K, its
 /// colour), and its surface's base colour (linear RGB, 0–1) if given.
 /// </summary>
-public sealed record BodyInfo(double Radius, double? Luminosity, double? Temperature, string? Name, double[]? Colour = null);
+public sealed record BodyInfo(double Radius, double? Luminosity, double? Temperature, string? Name, double[]? Colour = null, SurfaceInfo? Surface = null, RingInfo? Ring = null);
+
+/// <summary>What a body looks like from space (see <c>SurfaceEntry</c>).</summary>
+public sealed record SurfaceInfo(string Type, double[][] Colours, int Seed, double Detail, double Craters, double Caps, double Scar, double Lights, double? Day, bool Locked, double Tilt, AtmosphereInfo? Atmosphere);
+
+public sealed record AtmosphereInfo(double[] Colour, double Density);
+
+public sealed record RingInfo(double Inner, double Outer, double[] Colour, double Opacity);
 
 /// <summary>Your character: its frame, size, eye offset above the body centre (along up), and initial facing.</summary>
 public sealed record PlayerInfo(string Frame, double Height, double Radius, double EyeOffset, double[] Facing);
@@ -196,23 +213,24 @@ public sealed record SetCourseMessage(string Station) : ClientMessage;
 /// </summary>
 public sealed record ResumeMessage(string Frame, double[] Position, double[] Orientation, double[] Facing) : ClientMessage;
 
+/// <summary>Source-generated serialisation: the browser build is trimmed, where reflection over the messages would fail.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(ServerMessage))]
+[JsonSerializable(typeof(ClientMessage))]
+internal sealed partial class ProtocolJson : JsonSerializerContext;
+
 public static class Protocol
 {
-    public const int Version = 17;
-
-    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
+    public const int Version = 20;
 
     public static byte[] Serialize(ServerMessage message) =>
-        JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
+        JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJson.Default.ServerMessage);
 
     public static ClientMessage? Deserialize(ReadOnlySpan<byte> utf8Json)
     {
         try
         {
-            return JsonSerializer.Deserialize<ClientMessage>(utf8Json, JsonOptions);
+            return JsonSerializer.Deserialize(utf8Json, ProtocolJson.Default.ClientMessage);
         }
         catch (JsonException)
         {

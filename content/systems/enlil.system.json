@@ -51,7 +51,8 @@
       "body": {
         "name": "Ereshkigal",
         "radius": 4.1425e6,
-        "colour": [0.36, 0.34, 0.33]
+        "colour": [0.36, 0.34, 0.33],
+        "surface": {"type": "rocky", "colours": [[0.45, 0.43, 0.29], [0.31, 0.295, 0.215], [0.62, 0.61, 0.4]], "seed": 51, "detail": 0.55, "craters": 1, "scar": 0.8, "locked": true}
       },
       "gravity": [
         {
@@ -89,7 +90,8 @@
       "walkable": true,
       "body": {
         "name": "Safford host",
-        "radius": 1136
+        "radius": 1136,
+        "surface": {"type": "rocky", "colours": [[0.3, 0.285, 0.265], [0.2, 0.19, 0.18], [0.42, 0.41, 0.39]], "seed": 52, "detail": 0.5, "craters": 0.8, "locked": true}
       },
       "gravity": [
         {
@@ -752,6 +754,47 @@
   "spawn": {
     "frame": "arc-module",
     "marker": "Spawn"
+  },
+  "sky": {
+    "$comment": "Enlil Galaxy, a lenticular (S0; Cosmology §1.2, §6): smooth and muted, no arms, dust or star formation. Enlil is placed far outside it, 1.7 disc radii from the centre and 16° off the plane, so the whole dead galaxy is one lens of old light in an almost empty sky. Placeholders, not canon: that vantage, the centre's direction (24° above the orbital plane), and the proportions.",
+    "stars": 7000,
+    "starTemperature": [3400, 5200],
+    "clustered": 0.4,
+    "saturation": 1.6,
+    "galaxy": [
+      {
+        "type": "disc",
+        "centre": [1.19, -0.998, 0.691],
+        "pole": [0.088, 0.887, 0.452],
+        "axis": [0.652, 0.292, -0.7],
+        "scaleLength": 0.38,
+        "brightness": 0.4,
+        "temperature": 4500,
+        "arms": 0,
+        "pitch": 20,
+        "armTemperature": 4500,
+        "bar": 0,
+        "dust": 0,
+        "knots": 0,
+        "hii": 0
+      },
+      {
+        "type": "spheroid",
+        "centre": [3.966, -3.328, 2.305],
+        "pole": [0.088, 0.887, 0.452],
+        "axisRatio": 0.35,
+        "brightness": 0.14,
+        "temperature": 4500
+      },
+      {
+        "type": "spheroid",
+        "centre": [11.897, -9.983, 6.915],
+        "pole": [0.088, 0.887, 0.452],
+        "axisRatio": 0.65,
+        "brightness": 0.35,
+        "temperature": 4200
+      }
+    ]
   },
   "travelPoints": [
     {

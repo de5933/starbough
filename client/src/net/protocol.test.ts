@@ -5,7 +5,7 @@ const hello = {
   type: "hello",
   clientId: "abc",
   tickRate: 60,
-  protocolVersion: 17,
+  protocolVersion: 20,
   playerId: "player-abc",
   world: "sample",
   worlds: [
@@ -98,6 +98,34 @@ describe("parseServerMessage", () => {
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.36, 0.34, 0.33] })))).not.toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.5, 0.5] })))).toBeNull();
     expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, colour: [0.5, 1.5, 0.5] })))).toBeNull();
+    const c = [0.4, 0.5, 0.6];
+    const surface = { type: "banded", colours: [c, c, c], seed: 3, detail: 0.5, craters: 0, caps: 0, scar: 0, lights: 0, day: 36000, locked: false, tilt: 3, atmosphere: { colour: c, density: 0.4 } };
+    const ring = { inner: 1.2, outer: 2, colour: c, opacity: 0.5 };
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, surface, ring })))).toEqual(withBody({ radius: 1, surface, ring }));
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, surface: { ...surface, type: "cheese" } })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, surface: { ...surface, colours: [c, c] } })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, surface: { ...surface, craters: 2 } })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withBody({ radius: 1, ring: { ...ring, inner: 0.5 } })))).toBeNull();
+  });
+
+  it("parses a system's sky, and rejects a malformed one", () => {
+    const spheroid = { type: "spheroid", centre: [-0.4, 0.5, 0.6], pole: [0, 0, 1], axisRatio: 0.7, brightness: 0.1, temperature: 4600 };
+    const sky = { stars: 20000, starTemperature: [3900, 6000], clustered: 0.8, saturation: 2, galaxy: [spheroid] };
+    const withSky = (s: unknown) => ({ ...hello, system: { ...hello.system, sky: s } });
+    expect(parseServerMessage(JSON.stringify(withSky(sky)))).toEqual(withSky(sky));
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [] })))).toEqual(withSky({ ...sky, galaxy: [] }));
+    const disc = { type: "disc", centre: [0, 0.5, -1], pole: [0, 0, 1], axis: [1, 0, 0], scaleLength: 0.3, brightness: 0.4, temperature: 4800, arms: 2, pitch: -15, armTemperature: 9000, bar: 0.3, dust: 0.7, knots: 300, hii: 0.2 };
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [spheroid, disc] })))).toEqual(withSky({ ...sky, galaxy: [spheroid, disc] }));
+    for (const bad of [{ pitch: 0 }, { arms: 1.5 }, { dust: 2 }, { scaleLength: 0 }, { axis: [1, 0] }]) {
+      expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [{ ...disc, ...bad }] })))).toBeNull();
+    }
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, stars: 1.5 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, clustered: 2 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, saturation: -1 })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, starTemperature: [6000, 3900] })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [{ ...spheroid, type: "cube" }] })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [{ ...spheroid, axisRatio: 0 }] })))).toBeNull();
+    expect(parseServerMessage(JSON.stringify(withSky({ ...sky, galaxy: [{ ...spheroid, pole: [0, 0, 0] }] })))).toBeNull();
   });
 
   it("rejects a hello without the world list or travel points (older servers)", () => {

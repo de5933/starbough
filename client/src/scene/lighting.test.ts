@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bodyExposure,
   cascadeBreaks,
   FLARE_FAINTEST,
   FLARE_MIN,
@@ -179,5 +180,19 @@ describe("assignLightSlots", () => {
 
   it("leaves the shadow slot empty when the shadowed lamp is out of reach", () => {
     expect(assignLightSlots(lamps, 1, 2)).toEqual({ shadow: null, plain: [2, 0] });
+  });
+});
+
+describe("bodyExposure", () => {
+  it("shows near and far worlds alike, the far ones a little dimmer", () => {
+    const shown = (power: number) => power * bodyExposure(power);
+    expect(shown(10)).toBeCloseTo(shown(5), 9); // a world in its star's glare is no white disc
+    expect(shown(0.04)).toBeLessThan(shown(1));
+    expect(shown(0.04) / shown(1)).toBeGreaterThan(0.4); // 25 times less light, well over a 25th as bright
+  });
+
+  it("is dark without light", () => {
+    expect(1e-6 * bodyExposure(1e-6)).toBeLessThan(0.1);
+    expect(bodyExposure(0)).toBe(1);
   });
 });

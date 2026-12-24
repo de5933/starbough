@@ -2,10 +2,11 @@
 // away, far beyond the camera's far plane and single precision, so each is an impostor: a sphere at a fixed
 // render distance along its true direction, scaled so it subtends its true angle. Pure functions; no rendering.
 
-import { add, conjugate, length, rotate, scale, sub, type Vec3 } from "../math/vec";
+import { add, conjugate, IDENTITY, length, rotate, scale, sub, type Quat, type Vec3 } from "../math/vec";
 import type { BodyInfo, FrameInfo } from "../net/protocol";
 import { blackbodyColour, SOLAR_TEMPERATURE } from "./blackbody";
 import type { Pose } from "./frames";
+import { surfaceMeanColour, surfaceOrientation } from "./planetSurface";
 import { visibleFractionPast } from "./sunlight";
 
 /** Distance from the camera at which body impostors are drawn (m): inside the sun disc (1400) and the stars (1500). */
@@ -30,6 +31,8 @@ export interface BodyImpostor {
   position: Vec3;
   /** The impostor sphere's radius: subtends `angularRadius` from `BODY_DISTANCE`. */
   radius: number;
+  /** How its surface is turned: from the surface's own axes (pole +Z) to the root frame's. */
+  orientation: Quat;
 }
 
 /**
@@ -45,7 +48,8 @@ export function impostorRadius(radius: number, distance: number, renderDistance 
  * `here`), sorted far to near: draw them in this order so nearer bodies cover farther ones. Skipped: `exclude`
  * (the stars the sun discs already draw), bodies the camera is inside, bodies with a model within MODEL_RANGE (the
  * model is drawn instead), and bodies wholly hidden behind a star
- * (impostors are drawn over the sun disc, so one behind it would wrongly show).
+ * (impostors are drawn over the sun disc, so one behind it would wrongly show). `time` is world time (s), for how far
+ * round each has turned.
  */
 export function bodyImpostors(
   frames: readonly FrameInfo[],
@@ -54,13 +58,14 @@ export function bodyImpostors(
   camera: Vec3,
   exclude: Iterable<string> = [],
   renderDistance = BODY_DISTANCE,
+  time = 0,
 ): BodyImpostor[] {
   // Root coordinates, in doubles: positions run to ~1e11 m; every direction is a difference first.
   const eye = add(here.position, rotate(here.orientation, camera));
   const toPlayer = conjugate(here.orientation);
   const spheres = frames.flatMap((f) => {
     const pose = poses.get(f.id);
-    return f.body && pose ? [{ id: f.id, body: f.body, centre: pose.position, model: f.model !== null }] : [];
+    return f.body && pose ? [{ id: f.id, body: f.body, centre: pose.position, model: f.model !== null, parent: f.parent }] : [];
   });
   const stars = spheres.filter((s) => (s.body.luminosity ?? 0) > 0);
 
@@ -77,6 +82,7 @@ export function bodyImpostors(
     );
     if (hidden) continue;
     const direction = rotate(toPlayer, scale(offset, 1 / distance));
+    const parent = s.parent === null ? undefined : poses.get(s.parent);
     out.push({
       id: s.id,
       body: s.body,
@@ -85,6 +91,7 @@ export function bodyImpostors(
       angularRadius: Math.asin(s.body.radius / distance),
       position: scale(direction, renderDistance),
       radius: impostorRadius(s.body.radius, distance, renderDistance),
+      orientation: s.body.surface ? surfaceOrientation(s.body.surface, parent ? sub(parent.position, s.centre) : [1, 0, 0], time) : IDENTITY,
     });
   }
   return out.sort((a, b) => b.distance - a.distance);
@@ -108,12 +115,13 @@ export const GAS_GIANT_RADIUS = 1.5e7;
 
 /**
  * A body's colour (RGB, 0–1): stars their colour temperature's (Sun-like when not given); others their own `colour`
- * if they carry one, else gas giants a hazy deep blue (canon for Goibniu, the only one named so far), rocky planets
- * and moons a grey-brown.
+ * if they carry one, else their surface's overall one, else gas giants a hazy deep blue, rocky planets and moons a
+ * grey-brown.
  */
 export function bodyColour(body: BodyInfo): Vec3 {
   if ((body.luminosity ?? 0) > 0) return blackbodyColour(body.temperature ?? SOLAR_TEMPERATURE);
   if (body.colour) return body.colour;
+  if (body.surface) return surfaceMeanColour(body.surface);
   if (body.radius >= GAS_GIANT_RADIUS) return [0.35, 0.5, 0.85];
   return [0.55, 0.5, 0.45];
 }

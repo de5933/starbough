@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "sim": "dotnet publish ../server/src/Starbough.Browser -c Release -o ../server/artifacts/browser",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

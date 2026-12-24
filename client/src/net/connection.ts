@@ -7,14 +7,22 @@ export interface ConnectionEvents {
   onStateChange(state: ConnectionState): void;
   /** A hello arrived from a server speaking another protocol version. */
   onIncompatibleServer?(serverVersion: number): void;
+  /** Something went wrong in the simulation; if it cannot go on, the state is closed too. */
+  onError?(error: string): void;
+}
+
+/** A link to a simulation: in this browser (localConnection.ts) or on a server (below). */
+export interface Connection {
+  connect(): void;
+  send(message: ClientMessage): void;
+  dispose(): void;
 }
 
 /**
- * WebSocket link to the simulation server, with automatic reconnect.
- * Defaults to the page's own host (the Vite dev server proxies /ws to the .NET server).
- * Override with ?server=ws://host:port/ws to point at another server.
+ * WebSocket link to a multiplayer simulation server (server/src/Starbough.Server), with automatic reconnect. Only used
+ * when the page is opened with ?server=ws://host:port/ws; otherwise the simulation runs in the browser.
  */
-export class ServerConnection {
+export class ServerConnection implements Connection {
   private socket: WebSocket | null = null;
   private retryDelayMs = 500;
   private disposed = false;
@@ -23,13 +31,6 @@ export class ServerConnection {
     private readonly url: string,
     private readonly events: ConnectionEvents,
   ) {}
-
-  static defaultUrl(location: Location): string {
-    const override = new URLSearchParams(location.search).get("server");
-    if (override) return override;
-    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${scheme}//${location.host}/ws`;
-  }
 
   connect(): void {
     this.events.onStateChange("connecting");

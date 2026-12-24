@@ -4,7 +4,7 @@ using Starbough.Simulation.Gravity;
 using Starbough.Simulation.Mathematics;
 using Starbough.Simulation.World;
 
-namespace Starbough.Server.Networking;
+namespace Starbough.Hosting;
 
 /// <summary>Converts between simulation types and wire messages.</summary>
 public static class MessageMapping
@@ -46,7 +46,18 @@ public static class MessageMapping
     public static GravityMessage ToMessage(ApparentGravity g) =>
         new(Wire(g.Total), Wire(g.Centrifugal), Wire(g.Coriolis), Wire(g.Gravitational), Wire(g.Translational), Wire(g.Euler));
 
-    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature, b.Name, b.Colour);
+    public static BodyInfo ToMessage(BodyEntry b) => new(b.Radius, b.Luminosity, b.Temperature, b.Name, b.Colour,
+        b.Surface is { } s ? new SurfaceInfo(s.Type, s.Colours!, s.Seed, s.Detail, s.Craters, s.Caps, s.Scar, s.Lights, s.Day, s.Locked, s.Tilt, s.Atmosphere is { } a ? new AtmosphereInfo(a.Colour!, a.Density) : null) : null,
+        b.Ring is { } r ? new RingInfo(r.Inner, r.Outer, r.Colour!, r.Opacity) : null);
+
+    /// <summary>A validated sky (every default filled in by <c>SystemDefinition</c>).</summary>
+    public static SkyInfo ToMessage(SkyEntry s) => new(
+        s.Stars!.Value,
+        s.StarTemperature!,
+        s.Clustered!.Value,
+        s.Saturation!.Value,
+        (s.Galaxy ?? []).Select(g => new GalaxyComponentInfo(g.Type, g.Centre!, g.Pole!, g.AxisRatio, g.Brightness!.Value, g.Temperature!.Value,
+            g.Axis, g.ScaleLength, g.Arms, g.Pitch, g.ArmTemperature, g.Bar, g.Dust, g.Knots, g.Hii)).ToList());
 
     public static FramePoseMessage ToMessage(FramePose f) => new(f.Id, Wire(f.Position), Wire(f.Orientation));
 
